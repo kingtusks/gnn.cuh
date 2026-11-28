@@ -1,6 +1,7 @@
 #include "gnn.cuh"
 
-int main() {
+int main()
+{
     gnn::Tensor in({4, 4, 1, 1}, {1,2,3,4, 5,6,7,8, 9,10,11,12, 13,14,15,16});
     gnn::Tensor delta({2, 2, 1, 1});  delta.fill(1.0f);
     gnn::Tensor gmax({4, 4, 1, 1}), gavg({4, 4, 1, 1});
