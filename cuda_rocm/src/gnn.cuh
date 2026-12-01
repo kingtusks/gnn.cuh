@@ -1,4 +1,5 @@
 #pragma once
+#include <utility>
 #include "gmat.cuh"
 
 namespace gnn
@@ -36,18 +37,21 @@ namespace gnn
 
     Layer dense_layer(unsigned int out);
     Layer conv_layer(unsigned int out, unsigned int kx, unsigned int ky, unsigned int stride = {1});
-    Layer max_pool_layer(unsigned int f, unsigned int s); // TODO: may make more specific constructors for pool with diff x and y
+    Layer max_pool_layer(unsigned int f, unsigned int s);
     Layer avg_pool_layer(unsigned int f, unsigned int s);
     Layer flatten_layer();
+
+    // TODO: may make more specific constructors for pool with diff x and y
 
     struct NN
     {
         size_t count_ {};
         unsigned int batch_ {};
-        std::vector<Tensor> w_, b_, a_;
+        std::vector<Layer> layers_;
+        std::vector<Tensor> a_;
         Tensor dc_ {1};
 
-        NN(const std::vector<unsigned int>& dims, unsigned int batch);
+        NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch);
 
         Tensor& input() { return a_.front(); };
         Tensor& output() { return a_.back(); };

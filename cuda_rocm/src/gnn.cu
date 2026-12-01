@@ -79,21 +79,84 @@ namespace gnn
         }
     } //namespace kernels
 
-    NN::NN(const std::vector<unsigned int>& dims, unsigned int batch) :
-        count_(dims.size() - 1), batch_(batch)
+    Layer dense_layer(unsigned int out)
     {
-        GNN_ASSERT(dims.size() >= 2);
+        Layer l;
+        l.type_ = LayerType::Dense;
+        l.out_ = out;
+        return l;
+    }
 
-        w_.reserve(count_);
-        b_.reserve(count_);
+    Layer conv_layer(unsigned int out, unsigned int kx, unsigned int ky, unsigned int stride)
+    {
+        Layer l;
+        l.type_ = LayerType::Conv;
+        l.out_ = out; l.kx_ = kx; l.ky_ = ky; l.stride_ = stride;
+        return l;
+    }
+
+    Layer max_pool_layer(unsigned int f, unsigned int s)
+    {
+        Layer l;
+        l.type_ = LayerType::MaxPool;
+        l.fx_ = f; l.fy = f; l.sx = s; l.sy = s;
+        l.activate_ = false;
+        return l;
+    }
+
+    Layer avg_pool_layer(unsigned int f, unsigned int s)
+    {
+        Layer l;
+        l.type_ = LayerType::AvgPool;
+        l.fx_ = f; l.fy = f; l.sx = s; l.sy = s;
+        l.activate_ = false;
+        return l;
+    }
+
+    Layer flatten_layer()
+    {
+        Layer l;
+        l.type_ = LayerType::Flatten;
+        l.activate_ = false;
+        return L;
+    }
+
+    NN::NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch) :
+        count_(layers.size()), batch_(batch), layers_(std::move(layers))
+    {
+        std::vector<unsigned int> cur {in_shape};
+        cur.push_back(batch);
+
         a_.reserve(count_ + 1);
+        a_.push_back(Tensor(cur.data(), cur.size()));
 
-        a_.push_back(Tensor({dims[0], batch}));
-        for (size_t i {1}; i < dims.size(); ++i)
+        for (Layer& l : layers_)
         {
-            w_.push_back(Tensor({dims[i], dims[i - 1]}));
-            b_.push_back(Tensor({dims[i], 1}));
-            a_.push_back(Tensor({dims[i], batch}));
+            switch (l.type_)
+            {
+                case LayerType::Dense:
+                    GNN_ASSERT(cur.size() == 2);
+                    l.w_ = Tensor({l.out_, cur[0]});
+                    l.b_ = Tensor({l.out_, 1});
+                    cur = {l.out_, batch};
+                    break;
+                case LayerType::Conv:
+                    GNN_ASSERT(cur.size() == 4);
+                    l.w_ = Tensor({l.kx_, l.ky_, cur[2], l.out_});
+                    l.b_ = Tensor({l.out_, 1});
+                    cur = {(cur[0] - l.kx_) / l.stride_ + 1, (cur[1] - l.ky_) / l.stride_ + 1, l.out_, batch};
+                    break;
+                case LayerType::MaxPool:
+                case LayerType::AvgPool:
+                    GNN_ASSERT(cur.size() == 4);
+                    cur = {(cur[0] - l.fx_) / l.sx_ + 1, (cur[1] - l.fy_) / l.sy_ + 1, cur[2], batch};
+                    break;
+                case LayerType::Flatten:
+                    GNN_ASSERT(cur.size() == 4);
+                    cur = {cur[0] * cur[1] * cur[2], batch};
+                    break;
+            }
+            a_.push_back(Tensor(cur.data(), cur.size()));
         }
     }
 
