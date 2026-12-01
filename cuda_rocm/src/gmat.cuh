@@ -53,7 +53,7 @@ namespace gnn
         size_t count_ {};
         unsigned int shape_[max_dims] {};
         unsigned int strides_[max_dims] {};
-        float *es_ {};
+        float* es_ {};
 
         //cc, mc, ca, ma, d
         Tensor(const Tensor& other);
@@ -64,6 +64,7 @@ namespace gnn
 
         // cols, rows, depth, etc (col is first for the stride shit)
         Tensor() = default;
+        Tensor(const unsigned int* shape, size_t n_dims);
         Tensor(std::initializer_list<unsigned int> dims);
         Tensor(std::initializer_list<unsigned int> dims, std::initializer_list<float> data);
         Tensor(std::initializer_list<unsigned int> dims, const float* data);

@@ -641,25 +641,26 @@ namespace gnn
         return *this;
     }
 
-    Tensor::Tensor(std::initializer_list<unsigned int> dims) :
-        dims_(0), count_(1), es_(nullptr)
+    Tensor::Tensor(const unsigned int* shape, size_t n_dims) :
+        dims_(n_dims), count_(1), es_(nullptr)
     {
-        GNN_ASSERT(dims.size() > 0 && dims.size() <= max_dims);
-        dims_ = dims.size();
+        GNN_ASSERT(n_dims > 0 && n_dims <= max_dims);
 
-        size_t i {};
-        for (unsigned int dim : dims)
+        for (size_t i {}; i < n_dims; ++i)
         {
-            shape_[i++] = dim;
-            count_ *= dim;
+            shape_[i] = shape[i];
+            count_ *= shape[i];
         }
 
         strides_[0] = 1;
-        for (size_t j {}; ++j < dims_;)
+        for (size_t j {}; ++j < n_dims;)
             strides_[j] = strides_[j - 1] * shape_[j - 1];
 
         CUDA_CHECK(cudaMalloc((void**)&es_, count_ * sizeof(float)));
     }
+
+    Tensor::Tensor(std::initializer_list<unsigned int> dims) :
+        Tensor(dims.begin(), dims.size()) {}
 
     Tensor::Tensor(std::initializer_list<unsigned int> dims, std::initializer_list<float> data) :
         Tensor(dims)
