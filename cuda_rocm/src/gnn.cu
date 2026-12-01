@@ -182,24 +182,36 @@ namespace gnn
 
     void NN::nn_fill(float n)
     {
-        for (size_t i {}; i < count_; ++i)
-        {
-            w_[i].fill(n);
-            b_[i].fill(n);
-            a_[i].fill(n);
-        }
-        output().fill(n);
+        for (Layer& l : layers_)
+            if (l.has_params()) l.w_.fill(n); l.b_.fill(n);
+        for (Tensor& t : a_)
+            t.fill(n);
     }
 
     void NN::nn_forward()
     {
         for (size_t i {}; i < count_; ++i)
         {
-            a_[i + 1].dot(w_[i], a_[i]);
-            a_[i + 1].sum_bias(b_[i]);
+            Layer& l {layers_[i]};
+            Tensor& in {a_[i]};
+            Tensor& out {a_[i + 1]};
 
-            if (i + 1 < count_) a_[i + 1].leaky_relu();
-            else a_[i + 1].softmax();
+            switch (l.type_)
+            {
+                case LayerType::Dense:
+                    out.dot(l.w_, in); out.sum_bias(l.b_); break;
+                case LayerType::Conv:
+                    out.conv(in, l.w_, l.b_, l.stride_); break;
+                case LayerType::MaxPool:
+                    out.max_pool(in, l.fx_, l.fy_, l.sx_, l.sy_); break;
+                case LayerType::AvgPool:
+                    out.avg_pool(in, l.fx_, l.fy_, l.sx_, l.sy_); break;
+                case LayerType::Flatten:
+                    out.copy_from(in.reshape({out.shape_[0], batch_})); break;
+            }
+
+            if (i + 1 == count_) out.softmax();
+            else if (l.activate_) out.leaky_relu();
         }
     }
 
