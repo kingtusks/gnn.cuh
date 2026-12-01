@@ -12,6 +12,34 @@ namespace gnn
         Adam
     };
 
+    enum class LayerType
+    {
+        Dense,
+        Conv,
+        MaxPool,
+        AvgPool,
+        Flatten
+    };
+
+    struct Layer
+    {
+        LayerType type_ {};
+        unsigned int out_ {};
+        unsigned int kx_ {}, ky_ {}, stride_ {1};
+        unsigned int fx_ {}, fy_ {}, sx_ {}, sy_ {};
+        bool activate_ {true};
+        Tensor w_, b_;
+
+        bool has_params() const
+        { return type_ == LayerType::Dense || type_ == LayerType::Conv; }
+    };
+
+    Layer dense_layer(unsigned int out);
+    Layer conv_layer(unsigned int out, unsigned int kx, unsigned int ky, unsigned int stride = {1});
+    Layer max_pool_layer(unsigned int f, unsigned int s); // TODO: may make more specific constructors for pool with diff x and y
+    Layer avg_pool_layer(unsigned int f, unsigned int s);
+    Layer flatten_layer();
+
     struct NN
     {
         size_t count_ {};
