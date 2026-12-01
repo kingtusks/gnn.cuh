@@ -99,7 +99,7 @@ namespace gnn
     {
         Layer l;
         l.type_ = LayerType::MaxPool;
-        l.fx_ = f; l.fy = f; l.sx = s; l.sy = s;
+        l.fx_ = f; l.fy_ = f; l.sx_ = s; l.sy_ = s;
         l.activate_ = false;
         return l;
     }
@@ -108,7 +108,7 @@ namespace gnn
     {
         Layer l;
         l.type_ = LayerType::AvgPool;
-        l.fx_ = f; l.fy = f; l.sx = s; l.sy = s;
+        l.fx_ = f; l.fy_ = f; l.sx_ = s; l.sy_ = s;
         l.activate_ = false;
         return l;
     }
@@ -118,7 +118,7 @@ namespace gnn
         Layer l;
         l.type_ = LayerType::Flatten;
         l.activate_ = false;
-        return L;
+        return l;
     }
 
     NN::NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch) :
@@ -163,7 +163,7 @@ namespace gnn
     void NN::nn_rand(float low, float high)
     {
         for (Layer& l : layers_)
-            if (l.has_params()) l.w_.rand(low, high); l.b_.rand(low, high);
+            if (l.has_params()) { l.w_.rand(low, high); l.b_.rand(low, high); }
     }
 
     void NN::nn_rand_he()
@@ -183,7 +183,7 @@ namespace gnn
     void NN::nn_fill(float n)
     {
         for (Layer& l : layers_)
-            if (l.has_params()) l.w_.fill(n); l.b_.fill(n);
+            if (l.has_params()) { l.w_.fill(n); l.b_.fill(n); }
         for (Tensor& t : a_)
             t.fill(n);
     }
