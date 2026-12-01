@@ -1,15 +1,43 @@
 #include "gnn.cuh"
+#include "../../datasets/mnist/mnist.h"
+
+void test_xor()
+{
+    gnn::Tensor ti({2, 4}, {0,0,  0,1,  1,0,  1,1});
+    gnn::Tensor to({2, 4}, {1,0,  0,1,  0,1,  1,0});
+
+    gnn::NN nn({2, 8, 2}, 4);
+    nn.nn_train(ti, to, 2000, 1e-2f, gnn::Optimizer::Adam);
+    nn.nn_test(ti, to);
+    nn.nn_infer(ti);
+}
+
+void test_mnist()
+{
+    const unsigned int n_train {60000}, n_test {10000};
+
+    std::vector<float> tr {MNIST::mnist_load_td(
+        "../datasets/mnist/data/train-images.idx3-ubyte",
+        "../datasets/mnist/data/train-labels.idx1-ubyte", n_train)};
+    std::vector<float> te {MNIST::mnist_load_td(
+        "../datasets/mnist/data/t10k-images.idx3-ubyte",
+        "../datasets/mnist/data/t10k-labels.idx1-ubyte", n_test)};
+
+    gnn::Tensor train({794, n_train}, tr.data());
+    gnn::Tensor test({794, n_test}, te.data());
+
+    gnn::Tensor ti = train.slice(0, 0, 784);
+    gnn::Tensor to = train.slice(0, 784, 10);
+    gnn::Tensor vi = test.slice(0, 0, 784);
+    gnn::Tensor vo = test.slice(0, 784, 10);
+
+    gnn::NN nn({784, 128, 64, 10}, 100);
+    nn.nn_train(ti, to, 100, 1e-1f, gnn::Optimizer::SGD);
+    nn.nn_test(vi, vo);
+}
 
 int main()
 {
-    gnn::Tensor in({4, 4, 1, 1}, {1,2,3,4, 5,6,7,8, 9,10,11,12, 13,14,15,16});
-    gnn::Tensor delta({2, 2, 1, 1});  delta.fill(1.0f);
-    gnn::Tensor gmax({4, 4, 1, 1}), gavg({4, 4, 1, 1});
-
-    gmax.max_pool_grad(in, delta, 2, 2, 2, 2);
-    gavg.avg_pool_grad(delta, 2, 2, 2, 2);
-    TENSOR_PRINT(gmax);
-    TENSOR_PRINT(gavg);
-
+    test_mnist();
     return 0;
 }

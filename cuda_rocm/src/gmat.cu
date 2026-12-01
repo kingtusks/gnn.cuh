@@ -744,7 +744,7 @@ namespace gnn
 
     Tensor& Tensor::copy_from(const Tensor& src)
     {
-        GNN_ASSERT(dims_ = src.dims_);
+        GNN_ASSERT(dims_ == src.dims_);
         for (size_t i {}; i < dims_; ++i)
             GNN_ASSERT(shape_[i] == src.shape_[i]);
 
@@ -1008,7 +1008,7 @@ namespace gnn
         GNN_ASSERT(dims_ == 2);
 
         unsigned int threads {256};
-        unsigned int blocks {(unsigned int) (count_ + threads - 1) / threads};
+        unsigned int blocks {(unsigned int) (shape_[1] + threads - 1) / threads};
         kernels::softmax<<<blocks, threads>>>(es_, kernel_info());
         CUDA_CHECK(cudaGetLastError());
         return *this;
