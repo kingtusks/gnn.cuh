@@ -162,20 +162,21 @@ namespace gnn
 
     void NN::nn_rand(float low, float high)
     {
-        for (size_t i {}; i < count_; ++i)
-        {
-            w_[i].rand(low, high);
-            b_[i].rand(low, high);
-        }
+        for (Layer& l : layers_)
+            if (l.has_params()) l.w_.rand(low, high); l.b_.rand(low, high);
     }
 
     void NN::nn_rand_he()
     {
-        for (size_t i {}; i < count_; ++i)
+        for (Layer& l : layers_)
         {
-            float lim {sqrtf(6.0f / (float) w_[i].shape_[1])};
-            w_[i].rand(-lim, lim);
-            b_[i].fill(0.0f);
+            if (!l.has_params()) continue;
+            float fan_in {l.type_ == LayerType::Dense ? (float) l.w_.shape_[1] :
+                (float) (l.w_.count_ / l.w_.shape_[3])};
+
+            float lim {sqrtf(6.0f / fan_in)};
+            l.w_.rand(-lim, lim);
+            l.b_.fill(0.0f);
         }
     }
 
