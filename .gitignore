@@ -3,3 +3,5 @@
 build/
 build_amd/
 data/
+*.sqlite
+*.nsys-rep
