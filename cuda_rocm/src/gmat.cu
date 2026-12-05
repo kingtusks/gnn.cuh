@@ -588,21 +588,21 @@ namespace gnn
     Tensor::Tensor(const Tensor& other) :
         dims_(other.dims_), count_(other.count_), es_(nullptr)
     {
-        for (size_t i {}; i < max_dims; ++i)
-        {
-            shape_[i] = other.shape_[i];
-            strides_[i] = other.strides_[i];
-        }
+        if (count_ == 0) return;
 
-        if (count_ > 0)
-        {
-            CUDA_CHECK(cudaMalloc((void**)&es_, count_ * sizeof(float)));
-            CUDA_CHECK(cudaMemcpy(es_, other.es_, count_ * sizeof(float), cudaMemcpyDeviceToDevice));
-        }
+        for (size_t i {}; i < dims_; ++i)
+            shape_[i] = other.shape_[i];
+
+        strides_[0] = 1;
+        for (size_t i {}; ++i < dims_;)
+            strides_[i] = strides_[i - 1] * shape_[i - 1];
+
+        CUDA_CHECK(cudaMalloc((void**)&es_, count_ * sizeof(float)));
+        copy_from(other);
     }
 
     Tensor::Tensor(Tensor&& other) noexcept :
-        dims_(other.dims_), count_(other.count_), es_(other.es_), owns_(other.owns_)
+        owns_(other.owns_), dims_(other.dims_), count_(other.count_), es_(other.es_)
     {
         for (size_t i {}; i < max_dims; ++i)
         {

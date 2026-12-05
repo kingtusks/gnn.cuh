@@ -251,7 +251,7 @@ namespace gnn
         {
             nn_load_batch(ti.slice(1, i, batch_));
             nn_forward();
-            Tensor y = to.slice(1, i, batch_)
+            Tensor y = to.slice(1, i, batch_);
             kernels::cost<<<blocks, threads, threads * sizeof(float)>>>(
                     output().es_, y.es_, dc_.es_,
                     output().kernel_info(), y.kernel_info(),
@@ -288,8 +288,8 @@ namespace gnn
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            fdnudge(*this, layers_[i].w_, g.layers[i].w_, ti, to, eps, c);
-            fdnudge(*this, layers_[i].b_, g.layers[i].b_, ti, to, eps, c);
+            fdnudge(*this, layers_[i].w_, g.layers_[i].w_, ti, to, eps, c);
+            fdnudge(*this, layers_[i].b_, g.layers_[i].b_, ti, to, eps, c);
         }
     }
 

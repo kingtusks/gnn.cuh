@@ -6,10 +6,9 @@ void test_xor()
     gnn::Tensor ti({2, 4}, {0,0,  0,1,  1,0,  1,1});
     gnn::Tensor to({2, 4}, {1,0,  0,1,  0,1,  1,0});
 
-    gnn::NN nn({2, 8, 2}, 4);
+    gnn::NN nn({2}, {gnn::dense_layer(8), gnn::dense_layer(2)}, 4);
     nn.nn_train(ti, to, 2000, 1e-2f, gnn::Optimizer::Adam);
     nn.nn_test(ti, to);
-    nn.nn_infer(ti);
 }
 
 void test_mnist()
@@ -38,6 +37,6 @@ void test_mnist()
 
 int main()
 {
-    test_mnist();
+    test_xor();
     return 0;
 }
