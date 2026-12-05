@@ -412,46 +412,76 @@ namespace gnn
         __global__ void conv_grad_b(float* gb_es, const float* d_es,
                 KernelTensorInfo gb_kti, KernelTensorInfo d_kti)
         {
-            size_t co {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
-            if (co >= d_kti.shape_[2]) return;
+            __shared__ float sd[256];
+
+            size_t co {blockIdx.x};
+            size_t ow {d_kti.shape_[0]}, oh {d_kti.shape_[1]};
+            size_t total {ow * oh * d_kti.shape_[3]};
 
             float s {};
-            for (size_t n {}; n < d_kti.shape_[3]; ++n)
-                for (size_t oy {}; oy < d_kti.shape_[1]; ++oy)
-                    for (size_t ox {}; ox < d_kti.shape_[0]; ++ox)
-                        s += d_es[ox * d_kti.strides_[0] + oy * d_kti.strides_[1]
-                                + co * d_kti.strides_[2] + n * d_kti.strides_[3]];
+            for (size_t t {threadIdx.x}; t < total; t += blockDim.x)
+            {
+                size_t ox {t % ow};
+                size_t r {t / ow};
+                size_t oy {r % oh};
+                size_t n {r / oh};
+                s += d_es[ox * d_kti.strides_[0] + oy * d_kti.strides_[1]
+                        + co * d_kti.strides_[2] + n * d_kti.strides_[3]];
+            }
 
-            gb_es[co * gb_kti.strides_[0]] = s;
+            sd[threadIdx.x] = s;
+            __syncthreads();
+            for (size_t k {blockDim.x / 2}; k > 0; k >>= 1)
+            {
+                if (threadIdx.x < k) sd[threadIdx.x] += sd[threadIdx.x + k];
+                __syncthreads();
+            }
+
+            if (threadIdx.x == 0) gb_es[co * gb_kti.strides_[0]] = sd[0];
         }
 
         __global__ void conv_grad_w(float* gw_es, const float* in_es, const float* d_es,
                 KernelTensorInfo kti, KernelTensorInfo in_kti, KernelTensorInfo d_kti,
                 size_t count, unsigned int stride)
         {
-            size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
-            if (i >= count) return;
+            __shared__ float sd[256];
 
-            size_t kx {i % kti.shape_[0]}; i /= kti.shape_[0];
-            size_t ky {i % kti.shape_[1]}; i /= kti.shape_[1];
-            size_t ci {i % kti.shape_[2]}; i /= kti.shape_[2];
-            size_t co {i};
+            size_t w {blockIdx.x};
+            size_t kx {w % kti.shape_[0]}; w /= kti.shape_[0];
+            size_t ky {w % kti.shape_[1]}; w /= kti.shape_[1];
+            size_t ci {w % kti.shape_[2]}; w /= kti.shape_[2];
+            size_t co {w};
+
+            size_t ow {d_kti.shape_[0]}, oh {d_kti.shape_[1]};
+            size_t total {ow * oh * d_kti.shape_[3]};
 
             float s {};
-            for (size_t n {}; n < d_kti.shape_[3]; ++n)
-                for (size_t oy {}; oy < d_kti.shape_[1]; ++oy)
-                    for (size_t ox {}; ox < d_kti.shape_[0]; ++ox)
-                    {
-                        float d {d_es[ox * d_kti.strides_[0] + oy * d_kti.strides_[1]
-                                    + co * d_kti.strides_[2] + n * d_kti.strides_[3]]};
-                        float x {in_es[(ox * stride + kx) * in_kti.strides_[0]
-                                    + (oy * stride + ky) * in_kti.strides_[1]
-                                    + ci * in_kti.strides_[2] + n * in_kti.strides_[3]]};
-                        s += d * x;
-                    }
+            for (size_t t {threadIdx.x}; t < total; t += blockDim.x)
+            {
+                size_t ox {t % ow};
+                size_t r {t / ow};
+                size_t oy {r % oh};
+                size_t n {r / oh};
 
-            gw_es[kx * kti.strides_[0] + ky * kti.strides_[1]
-                + ci * kti.strides_[2] + co * kti.strides_[3]] = s;
+                float d {d_es[ox * d_kti.strides_[0] + oy * d_kti.strides_[1]
+                            + co * d_kti.strides_[2] + n * d_kti.strides_[3]]};
+                float x {in_es[(ox * stride + kx) * in_kti.strides_[0]
+                            + (oy * stride + ky) * in_kti.strides_[1]
+                            + ci * in_kti.strides_[2] + n * in_kti.strides_[3]]};
+                s += d * x;
+            }
+
+            sd[threadIdx.x] = s;
+            __syncthreads();
+            for (size_t k {blockDim.x / 2}; k > 0; k >>= 1)
+            {
+                if (threadIdx.x < k) sd[threadIdx.x] += sd[threadIdx.x + k];
+                __syncthreads();
+            }
+
+            if (threadIdx.x == 0)
+                gw_es[kx * kti.strides_[0] + ky * kti.strides_[1]
+                    + ci * kti.strides_[2] + co * kti.strides_[3]] = sd[0];
         }
 
         __global__ void conv_grad_in(float* gin_es, const float* d_es, const float* w_es,
@@ -1038,9 +1068,7 @@ namespace gnn
     {
         GNN_ASSERT(delta.dims_ == 4 && shape_[0] == delta.shape_[2]);
 
-        unsigned int threads {256};
-        unsigned int blocks {(unsigned int) ((delta.shape_[2] + threads - 1) / threads)};
-        kernels::conv_grad_b<<<blocks, threads>>>(es_, delta.es_, kernel_info(), delta.kernel_info());
+        kernels::conv_grad_b<<<shape_[0], 256>>>(es_, delta.es_, kernel_info(), delta.kernel_info());
         CUDA_CHECK(cudaGetLastError());
         return *this;
     }
@@ -1050,10 +1078,8 @@ namespace gnn
         GNN_ASSERT(dims_ == 4 && in.dims_ == 4 && delta.dims_ == 4);
         GNN_ASSERT(shape_[2] == in.shape_[2] && shape_[3] == delta.shape_[2]);
 
-        unsigned int threads {256};
-        unsigned int blocks {(unsigned int) ((count_ + threads - 1) / threads)};
-        kernels::conv_grad_w<<<blocks, threads>>>(es_, in.es_, delta.es_,
-                kernel_info(), in.kernel_info(), delta.kernel_info(), count_, stride);
+        kernels::conv_grad_w<<<count_, 256>>>(es_, in.es_, delta.es_,
+            kernel_info(), in.kernel_info(), delta.kernel_info(), count_, stride);
         CUDA_CHECK(cudaGetLastError());
         return *this;
     }
