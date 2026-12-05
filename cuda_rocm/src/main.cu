@@ -30,13 +30,15 @@ void test_mnist()
     gnn::Tensor vi = test.slice(0, 0, 784);
     gnn::Tensor vo = test.slice(0, 784, 10);
 
-    gnn::NN nn({784, 128, 64, 10}, 100);
+    gnn::NN nn({28, 28, 1},
+            {gnn::conv_layer(8, 3, 3), gnn::max_pool_layer(2, 2),
+            gnn::flatten_layer(), gnn::dense_layer(10)}, 100);
     nn.nn_train(ti, to, 100, 1e-1f, gnn::Optimizer::SGD);
     nn.nn_test(vi, vo);
 }
 
 int main()
 {
-    test_xor();
+    test_mnist();
     return 0;
 }
