@@ -251,9 +251,10 @@ namespace gnn
         {
             nn_load_batch(ti.slice(1, i, batch_));
             nn_forward();
+            Tensor y = to.slice(1, i, batch_)
             kernels::cost<<<blocks, threads, threads * sizeof(float)>>>(
-                    output().es_, to.slice(1, i, batch_).es_, dc_.es_,
-                    output().kernel_info(), to.slice(1, i, batch_).kernel_info(),
+                    output().es_, y.es_, dc_.es_,
+                    output().kernel_info(), y.kernel_info(),
                     output().count_);
             CUDA_CHECK(cudaGetLastError());
         }
@@ -307,56 +308,56 @@ namespace gnn
                 out.count_, 1.0f / (float) batch_);
         CUDA_CHECK(cudaGetLastError());
 
-    for (size_t i {count_}; i > 0; --i)
-    {
-        Layer& l {layers_[i - 1]};
-        Layer& gl {g.layers_[i - 1]};
-        Tensor& g_ai {g.a_[i]};
-        const Tensor& ai {a_[i]};
-
-        if (i < count_ && l.activate_)
+        for (size_t i {count_}; i > 0; --i)
         {
-            unsigned int a_blocks {(unsigned int) ((ai.count_ + threads - 1) / threads)};
-            kernels::activation_grad<<<a_blocks, threads>>>(ai.es_, g_ai.es_,
-                    ai.kernel_info(), g_ai.kernel_info(), ai.count_, 1e-2f);
-            CUDA_CHECK(cudaGetLastError());
-        }
+            Layer& l {layers_[i - 1]};
+            Layer& gl {g.layers_[i - 1]};
+            Tensor& g_ai {g.a_[i]};
+            const Tensor& ai {a_[i]};
 
-        switch (l.type_)
-        {
-            case LayerType::Dense:
-                gl.w_.dot(g_ai, a_[i - 1], false, true);
-                gl.b_.sum_collapse(g_ai);
-                if (i > 1) g.a_[i - 1].dot(l.w_, g_ai, true, false);
-                break;
-            case LayerType::Conv:
-                gl.w_.conv_grad_w(a_[i - 1], g_ai, l.stride_);
-                gl.b_.conv_grad_b(g_ai);
-                if (i > 1) g.a_[i - 1].conv_grad_in(g_ai, l.w_, l.stride_);
-                break;
-            case LayerType::MaxPool:
-                if (i > 1) g.a_[i - 1].max_pool_grad(a_[i - 1], g_ai, l.fx_, l.fy_, l.sx_, l.sy_);
-                break;
-            case LayerType::AvgPool:
-                if (i > 1) g.a_[i - 1].avg_pool_grad(g_ai, l.fx_, l.fy_, l.sx_, l.sy_);
-                break;
-            case LayerType::Flatten:
+            if (i < count_ && l.activate_)
             {
-                const Tensor& p {a_[i - 1]};
-                g.a_[i - 1].copy_from(g_ai.reshape({p.shape_[0], p.shape_[1], p.shape_[2], p.shape_[3]}));
-                break;
+                unsigned int a_blocks {(unsigned int) ((ai.count_ + threads - 1) / threads)};
+                kernels::activation_grad<<<a_blocks, threads>>>(ai.es_, g_ai.es_,
+                        ai.kernel_info(), g_ai.kernel_info(), ai.count_, 1e-2f);
+                CUDA_CHECK(cudaGetLastError());
+            }
+
+            switch (l.type_)
+            {
+                case LayerType::Dense:
+                    gl.w_.dot(g_ai, a_[i - 1], false, true);
+                    gl.b_.sum_collapse(g_ai);
+                    if (i > 1) g.a_[i - 1].dot(l.w_, g_ai, true, false);
+                    break;
+                case LayerType::Conv:
+                    gl.w_.conv_grad_w(a_[i - 1], g_ai, l.stride_);
+                    gl.b_.conv_grad_b(g_ai);
+                    if (i > 1) g.a_[i - 1].conv_grad_in(g_ai, l.w_, l.stride_);
+                    break;
+                case LayerType::MaxPool:
+                    if (i > 1) g.a_[i - 1].max_pool_grad(a_[i - 1], g_ai, l.fx_, l.fy_, l.sx_, l.sy_);
+                    break;
+                case LayerType::AvgPool:
+                    if (i > 1) g.a_[i - 1].avg_pool_grad(g_ai, l.fx_, l.fy_, l.sx_, l.sy_);
+                    break;
+                case LayerType::Flatten:
+                {
+                    const Tensor& p {a_[i - 1]};
+                    g.a_[i - 1].copy_from(g_ai.reshape({p.shape_[0], p.shape_[1], p.shape_[2], p.shape_[3]}));
+                    break;
+                }
             }
         }
     }
-}
 
     void NN::nn_sgd(const NN& g, float rate)
     {
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            w_[i].sgd(g.w_[i], rate);
-            b_[i].sgd(g.b_[i], rate);
+            layers_[i].w_.sgd(g.layers_[i].w_, rate);
+            layers_[i].b_.sgd(g.layers_[i].b_, rate);
         }
     }
 
@@ -365,8 +366,8 @@ namespace gnn
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            w_[i].momentum(g.w_[i], v.w_[i], rate);
-            b_[i].momentum(g.b_[i], v.b_[i], rate);
+            layers_[i].w_.momentum(g.layers_[i].w_, v.layers_[i].w_, rate);
+            layers_[i].b_.momentum(g.layers_[i].b_, v.layers_[i].b_, rate);
         }
     }
 
@@ -375,8 +376,8 @@ namespace gnn
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            w_[i].adam(g.w_[i], m1.w_[i], m2.w_[i], t, 0.9f, 0.999f, rate);
-            b_[i].adam(g.b_[i], m1.b_[i], m2.b_[i], t, 0.9f, 0.999f, rate);
+            layers_[i].w_.adam(g.layers_[i].w_, m1.layers_[i].w_, m2.layers_[i].w_, t, 0.9f, 0.999f, rate);
+            layers_[i].b_.adam(g.layers_[i].b_, m1.layers_[i].b_, m2.layers_[i].b_, t, 0.9f, 0.999f, rate);
         }
     }
 
@@ -456,8 +457,8 @@ namespace gnn
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            w_[i].print("w");
-            b_[i].print("b");
+            layers_[i].w_.print("w");
+            layers_[i].b_.print("b");
         }
     }
 } //namespace gnn
