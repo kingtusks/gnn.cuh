@@ -167,7 +167,7 @@ namespace gnn
         }
     }
 
-    void NN::nn_load_batch(const Tenor& src)
+    void NN::nn_load_batch(const Tensor& src)
     {
         if (input().dims_ == src.dims_)
         {
@@ -177,7 +177,7 @@ namespace gnn
 
         //4d for now cs yea
         stage_.copy_from(src);
-        Tensor i {input()};
+        Tensor& i {input()};
         i.copy_from(stage_.reshape({i.shape_[0], i.shape_[1],
                     i.shape_[2], i.shape_[3]}));
     }
@@ -286,8 +286,9 @@ namespace gnn
         float c {nn_cost(ti, to)};
         for (size_t i {}; i < count_; ++i)
         {
-            fdnudge(*this, w_[i], g.w_[i], ti, to, eps, c);
-            fdnudge(*this, b_[i], g.b_[i], ti, to, eps, c);
+            if (!layers_[i].has_params()) continue;
+            fdnudge(*this, layers_[i].w_, g.layers[i].w_, ti, to, eps, c);
+            fdnudge(*this, layers_[i].b_, g.layers[i].b_, ti, to, eps, c);
         }
     }
 
@@ -306,25 +307,48 @@ namespace gnn
                 out.count_, 1.0f / (float) batch_);
         CUDA_CHECK(cudaGetLastError());
 
-        for (size_t i {count_}; i > 0; --i)
+    for (size_t i {count_}; i > 0; --i)
+    {
+        Layer& l {layers_[i - 1]};
+        Layer& gl {g.layers_[i - 1]};
+        Tensor& g_ai {g.a_[i]};
+        const Tensor& ai {a_[i]};
+
+        if (i < count_ && l.activate_)
         {
-            Tensor& g_ai {g.a_[i]};
-            const Tensor& ai {a_[i]};
+            unsigned int a_blocks {(unsigned int) ((ai.count_ + threads - 1) / threads)};
+            kernels::activation_grad<<<a_blocks, threads>>>(ai.es_, g_ai.es_,
+                    ai.kernel_info(), g_ai.kernel_info(), ai.count_, 1e-2f);
+            CUDA_CHECK(cudaGetLastError());
+        }
 
-            if (i < count_)
+        switch (l.type_)
+        {
+            case LayerType::Dense:
+                gl.w_.dot(g_ai, a_[i - 1], false, true);
+                gl.b_.sum_collapse(g_ai);
+                if (i > 1) g.a_[i - 1].dot(l.w_, g_ai, true, false);
+                break;
+            case LayerType::Conv:
+                gl.w_.conv_grad_w(a_[i - 1], g_ai, l.stride_);
+                gl.b_.conv_grad_b(g_ai);
+                if (i > 1) g.a_[i - 1].conv_grad_in(g_ai, l.w_, l.stride_);
+                break;
+            case LayerType::MaxPool:
+                if (i > 1) g.a_[i - 1].max_pool_grad(a_[i - 1], g_ai, l.fx_, l.fy_, l.sx_, l.sy_);
+                break;
+            case LayerType::AvgPool:
+                if (i > 1) g.a_[i - 1].avg_pool_grad(g_ai, l.fx_, l.fy_, l.sx_, l.sy_);
+                break;
+            case LayerType::Flatten:
             {
-                unsigned int a_blocks {(unsigned int) (ai.count_ + threads - 1) / threads};
-                kernels::activation_grad<<<a_blocks, threads>>>(ai.es_, g_ai.es_,
-                        ai.kernel_info(), g_ai.kernel_info(), ai.count_, 1e-2f);
-                CUDA_CHECK(cudaGetLastError());
+                const Tensor& p {a_[i - 1]};
+                g.a_[i - 1].copy_from(g_ai.reshape({p.shape_[0], p.shape_[1], p.shape_[2], p.shape_[3]}));
+                break;
             }
-
-            g.w_[i - 1].dot(g_ai, a_[i - 1], false, true);
-            g.b_[i - 1].sum_collapse(g_ai);
-            if (i > 1)
-                g.a_[i - 1].dot(w_[i - 1], g_ai, true, false);
         }
     }
+}
 
     void NN::nn_sgd(const NN& g, float rate)
     {
