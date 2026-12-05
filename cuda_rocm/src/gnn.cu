@@ -249,7 +249,7 @@ namespace gnn
         size_t nb {};
         for (unsigned int i {}; i + batch_ <= ti.shape_[1]; i += batch_, ++nb)
         {
-            input().copy_from(ti.slice(1, i, batch_));
+            nn_load_batch(ti.slice(1, i, batch_));
             nn_forward();
             kernels::cost<<<blocks, threads, threads * sizeof(float)>>>(
                     output().es_, to.slice(1, i, batch_).es_, dc_.es_,
@@ -294,7 +294,7 @@ namespace gnn
     void NN::backprop(NN& g, const Tensor& ti, const Tensor& to)
     {
         GNN_ASSERT(ti.shape_[1] == batch_ && to.shape_[1] == batch_);
-        input().copy_from(ti);
+        nn_load_batch(ti);
         nn_forward();
 
         unsigned int threads {256};
@@ -396,7 +396,7 @@ namespace gnn
         size_t nb {};
         for (unsigned int i {}; i + batch_ <= ti.shape_[1]; i += batch_, ++nb)
         {
-            input().copy_from(ti.slice(1, i, batch_));
+            nn_load_batch(ti.slice(1, i, batch_));
             nn_forward();
             Tensor y = to.slice(1, i, batch_);
             kernels::test<<<blocks, threads>>>(output().es_, y.es_, dc_.es_,
@@ -417,7 +417,7 @@ namespace gnn
     {
         for (unsigned int i {}; i + batch_ <= ti.shape_[1]; i += batch_)
         {
-            input().copy_from(ti.slice(1, i, batch_));
+            nn_load_batch(ti.slice(1, i, batch_));
             nn_forward();
             output().print("output");
         }
