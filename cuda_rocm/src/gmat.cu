@@ -921,9 +921,9 @@ namespace gnn
         unsigned int m {aT ? a.shape_[1] : a.shape_[0]};
         unsigned int k {aT ? a.shape_[0] : a.shape_[1]};
         unsigned int n {bT ? b.shape_[0] : b.shape_[1]};
-        unsigned int kb {bT ? b.shape_[1] : b.shape_[0]};
 
-        GNN_ASSERT(k == kb);
+        //kb is in here just to avoid stupid warnings vvv
+        GNN_ASSERT(k == bT ? b.shape_[1] : b.shape_[0]);
         GNN_ASSERT(shape_[0] == m && shape_[1] == n);
         GNN_ASSERT(es_ != a.es_ && es_ != b.es_);
 

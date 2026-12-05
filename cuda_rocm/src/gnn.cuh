@@ -50,12 +50,14 @@ namespace gnn
         std::vector<Layer> layers_;
         std::vector<Tensor> a_;
         Tensor dc_ {1};
+        Tensor stage_ {};
 
         NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch);
 
         Tensor& input() { return a_.front(); };
         Tensor& output() { return a_.back(); };
 
+        void nn_load_batch(const Tenor& src);
         void nn_rand(float low = {0.0f}, float high = {1.0f});
         void nn_rand_he();
         void nn_fill(float n);

@@ -40,7 +40,8 @@ namespace gnn
     #define TENSOR_INFO(t) (t).info(#t)
 
     // used bc we cant transfer shape and strides directly from the tensor object to the kernel
-    struct KernelTensorInfo {
+    struct KernelTensorInfo
+    {
         unsigned int dims_;
         unsigned int shape_[max_dims];
         unsigned int strides_[max_dims];

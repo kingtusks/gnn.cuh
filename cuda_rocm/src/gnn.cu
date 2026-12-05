@@ -158,6 +158,28 @@ namespace gnn
             }
             a_.push_back(Tensor(cur.data(), cur.size()));
         }
+
+        if (in_shape.size() > 1)
+        {
+            unsigned int f {1};
+            for (unsigned int d : in_shape) f *= d;
+            stage_ = Tensor({f, batch});
+        }
+    }
+
+    void NN::nn_load_batch(const Tenor& src)
+    {
+        if (input().dims_ == src.dims_)
+        {
+            input().copy_from(src);
+            return;
+        }
+
+        //4d for now cs yea
+        stage_.copy_from(src);
+        Tensor i {input()};
+        i.copy_from(stage_.reshape({i.shape_[0], i.shape_[1],
+                    i.shape_[2], i.shape_[3]}));
     }
 
     void NN::nn_rand(float low, float high)
