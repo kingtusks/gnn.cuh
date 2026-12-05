@@ -354,6 +354,7 @@ namespace gnn
     {
         for (size_t i {}; i < count_; ++i)
         {
+            if (!layers_[i].has_params()) continue;
             w_[i].sgd(g.w_[i], rate);
             b_[i].sgd(g.b_[i], rate);
         }
@@ -363,6 +364,7 @@ namespace gnn
     {
         for (size_t i {}; i < count_; ++i)
         {
+            if (!layers_[i].has_params()) continue;
             w_[i].momentum(g.w_[i], v.w_[i], rate);
             b_[i].momentum(g.b_[i], v.b_[i], rate);
         }
@@ -372,6 +374,7 @@ namespace gnn
     {
         for (size_t i {}; i < count_; ++i)
         {
+            if (!layers_[i].has_params()) continue;
             w_[i].adam(g.w_[i], m1.w_[i], m2.w_[i], t, 0.9f, 0.999f, rate);
             b_[i].adam(g.b_[i], m1.b_[i], m2.b_[i], t, 0.9f, 0.999f, rate);
         }
@@ -452,6 +455,7 @@ namespace gnn
         printf("%s\n", name);
         for (size_t i {}; i < count_; ++i)
         {
+            if (!layers_[i].has_params()) continue;
             w_[i].print("w");
             b_[i].print("b");
         }
