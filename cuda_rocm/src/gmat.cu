@@ -1045,7 +1045,6 @@ namespace gnn
         return *this;
     }
 
-
     Tensor& Tensor::conv(const Tensor& in, const Tensor& w, const Tensor& b, unsigned int stride)
     {
         GNN_ASSERT(dims_ == 4 && in.dims_ == 4 && w.dims_ == 4);

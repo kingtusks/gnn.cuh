@@ -45,7 +45,7 @@ namespace gnn
         unsigned int dims_;
         unsigned int shape_[max_dims];
         unsigned int strides_[max_dims];
-    };
+    }; //struct KernelTensorInfo
 
     struct Tensor
     {

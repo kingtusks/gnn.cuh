@@ -12,7 +12,7 @@ namespace gnn
         SGD,
         SGDMomentum,
         Adam
-    };
+    }; //enum optimizer
 
     enum class LayerType
     {
@@ -21,7 +21,7 @@ namespace gnn
         MaxPool,
         AvgPool,
         Flatten
-    };
+    }; //enum layertype
 
     struct Layer
     {
@@ -34,7 +34,7 @@ namespace gnn
 
         bool has_params() const
         { return type_ == LayerType::Dense || type_ == LayerType::Conv; }
-    };
+    }; //struct layer
 
     Layer dense_layer(unsigned int out);
     Layer conv_layer(unsigned int out, unsigned int kx, unsigned int ky, unsigned int stride = {1});
