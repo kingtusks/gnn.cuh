@@ -32,6 +32,19 @@ namespace gnn
         return h;
     }
 
+    static float* scratch(int slot, size_t n)
+    {
+        static float* buf[3] {};
+        static size_t cap[3] {};
+        if (cap[slot] < n)
+        {
+            if (buf[slot]) cudaFree(buf[slot]);
+            CUDA_CHECK(cudaMalloc((void**)&buf[slot], n * sizeof(float)));
+            cap[slot] = n;
+        }
+        return buf[slot];
+    }
+
     namespace kernels
     {
         __global__ void copy_from(float* es, float* src_es,
@@ -436,7 +449,7 @@ namespace gnn
             out[pn + OHW * (co + CO * n)] = tmp[i] + b[co];
         }
 
-        __global__ void conv(float* es, const float* in_es, const float* w_es, const float* b_es,
+        __global__ void conv_naive(float* es, const float* in_es, const float* w_es, const float* b_es,
                 KernelTensorInfo kti, KernelTensorInfo in_kti,
                 KernelTensorInfo w_kti, KernelTensorInfo b_kti,
                 size_t count, unsigned int stride)
@@ -464,6 +477,7 @@ namespace gnn
             es[ox * kti.strides_[0] + oy * kti.strides_[1] + co * kti.strides_[2] + n * kti.strides_[3]] = s;
         }
 
+        //lil note that this isn't changing cus of what nsys said
         __global__ void conv_grad_b(float* gb_es, const float* d_es,
                 KernelTensorInfo gb_kti, KernelTensorInfo d_kti)
         {
@@ -497,7 +511,7 @@ namespace gnn
                 atomicAdd(&gb_es[co * gb_kti.strides_[0]], sd[0]);
         }
 
-        __global__ void conv_grad_w(float* gw_es, const float* in_es, const float* d_es,
+        __global__ void conv_grad_w_naive(float* gw_es, const float* in_es, const float* d_es,
                 KernelTensorInfo kti, KernelTensorInfo in_kti, KernelTensorInfo d_kti,
                 size_t count, unsigned int stride)
         {
@@ -542,7 +556,7 @@ namespace gnn
                         + ci * kti.strides_[2] + co * kti.strides_[3]], sd[0]);
         }
 
-        __global__ void conv_grad_in(float* gin_es, const float* d_es, const float* w_es,
+        __global__ void conv_grad_in_naive(float* gin_es, const float* d_es, const float* w_es,
                 KernelTensorInfo kti, KernelTensorInfo d_kti, KernelTensorInfo w_kti,
                 size_t count, unsigned int stride)
         {
