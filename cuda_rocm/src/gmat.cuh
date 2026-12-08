@@ -97,9 +97,12 @@ namespace gnn
         Tensor& leaky_relu(float slope = {1e-2f});
         Tensor& elu(float alpha = {1.0f});
         Tensor& softmax();
+        Tensor& conv_naive(const Tensor& in, const Tensor& w, const Tensor& b, unsigned int stride = {1});
         Tensor& conv(const Tensor& in, const Tensor& w, const Tensor& b, unsigned int stride = {1});
         Tensor& conv_grad_b(const Tensor& delta);
+        Tensor& conv_grad_w_naive(const Tensor& in, const Tensor& delta, unsigned int stride = {1});
         Tensor& conv_grad_w(const Tensor& in, const Tensor& delta, unsigned int stride = {1});
+        Tensor& conv_grad_in_naive(const Tensor& delta, const Tensor& w, unsigned int stride = {1});
         Tensor& conv_grad_in(const Tensor& delta, const Tensor& w, unsigned int stride = {1});
         Tensor& max_pool_grad(const Tensor& src, const Tensor& delta, size_t fx, size_t fy, size_t sx, size_t sy);
         Tensor& avg_pool_grad(const Tensor& delta, size_t fx, size_t fy, size_t sx, size_t sy);

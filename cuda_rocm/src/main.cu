@@ -55,7 +55,7 @@ void test_conv_mnist()
     gnn::Tensor vo = test.slice(0, 784, 10);
 
     const unsigned int batch {128};
-    const size_t epochs {30};
+    const size_t epochs {10};
 
     gnn::NN nn({28, 28, 1},
             {gnn::conv_layer(16, 3, 3), gnn::max_pool_layer(2, 2),
