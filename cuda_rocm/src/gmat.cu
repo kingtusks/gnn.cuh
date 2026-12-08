@@ -380,6 +380,61 @@ namespace gnn
             for (size_t j {}; j < n; ++j)
                 col[j * st] /= sum;
         }
+        __global__ void im2col(const float* in, float* col,
+                unsigned KX, unsigned KY, unsigned CI, unsigned IW, unsigned IH,
+                unsigned OW, unsigned OH, unsigned stride, unsigned total)
+        {
+            unsigned i {blockIdx.x * blockDim.x + threadIdx.x};
+            if (i >= total) return;
+
+            unsigned K {KX * KY * CI};
+            unsigned k {i % K}, p {i / K};
+            unsigned kx {k % KX}; k /= KX;
+            unsigned ky {k % KY}; unsigned ci {k / KY};
+            unsigned ox {p % OW}; p /= OW;
+            unsigned oy {p % OH}; unsigned n {p / OH};
+
+            col[i] = in[((n * CI + ci) * IH + oy * stride + ky) * IW + ox * stride + kx];
+        }
+
+        __global__ void col2im(const float* dcol, float* gin,
+                unsigned KX, unsigned KY, unsigned CI, unsigned IW, unsigned IH,
+                unsigned OW, unsigned OH, unsigned stride, unsigned total)
+        {
+            unsigned i {blockIdx.x * blockDim.x + threadIdx.x};
+            if (i >= total) return;
+
+            unsigned K {KX * KY * CI};
+            unsigned k {i % K}, p {i / K};
+            unsigned kx {k % KX}; k /= KX;
+            unsigned ky {k % KY}; unsigned ci {k / KY};
+            unsigned ox {p % OW}; p /= OW;
+            unsigned oy {p % OH}; unsigned n {p / OH};
+
+            atomicAdd(&gin[((n * CI + ci) * IH + oy * stride + ky) * IW + ox * stride + kx], dcol[i]);
+        }
+
+        __global__ void conv_permute(const float* delta, float* dperm,
+                unsigned OHW, unsigned CO, unsigned P)
+        {
+            unsigned i {blockIdx.x * blockDim.x + threadIdx.x};
+            if (i >= P * CO) return;
+
+            unsigned pall {i % P}, co {i / P};
+            unsigned n {pall / OHW}, pn {pall % OHW};
+            dperm[i] = delta[pn + OHW * (co + CO * n)];
+        }
+
+        __global__ void conv_unpermute_bias(const float* tmp, const float* b, float* out,
+                unsigned OHW, unsigned CO, unsigned P)
+        {
+            unsigned i {blockIdx.x * blockDim.x + threadIdx.x};
+            if (i >= P * CO) return;
+
+            unsigned pall {i % P}, co {i / P};
+            unsigned n {pall / OHW}, pn {pall % OHW};
+            out[pn + OHW * (co + CO * n)] = tmp[i] + b[co];
+        }
 
         __global__ void conv(float* es, const float* in_es, const float* w_es, const float* b_es,
                 KernelTensorInfo kti, KernelTensorInfo in_kti,

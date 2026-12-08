@@ -54,10 +54,15 @@ void test_conv_mnist()
     gnn::Tensor vi = test.slice(0, 0, 784);
     gnn::Tensor vo = test.slice(0, 784, 10);
 
+    const unsigned int batch {128};
+    const size_t epochs {30};
+
     gnn::NN nn({28, 28, 1},
-            {gnn::conv_layer(8, 3, 3), gnn::max_pool_layer(2, 2),
-            gnn::flatten_layer(), gnn::dense_layer(10)}, 512);
-    nn.nn_train(ti, to, 100, 1e-1f, gnn::Optimizer::SGDMomentum);
+            {gnn::conv_layer(16, 3, 3), gnn::max_pool_layer(2, 2),
+                gnn::conv_layer(32, 3, 3), gnn::max_pool_layer(2, 2),
+                gnn::flatten_layer(), gnn::dense_layer(10)}, batch);
+
+    nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
     nn.nn_test(vi, vo);
 }
 
