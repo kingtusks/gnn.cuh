@@ -477,6 +477,32 @@ namespace gnn
             es[ox * kti.strides_[0] + oy * kti.strides_[1] + co * kti.strides_[2] + n * kti.strides_[3]] = s;
         }
 
+        Tensor& Tensor::conv(const Tensor& in, const Tensor& w, const Tensor& b, unsigned int stride)
+        {
+            GNN_ASSERT(dims_ == 4 && in.dims_ == 4 && w.dims_ == 4);
+            GNN_ASSERT(w.shape_[2] == in.shape_[2] && shape_[2] == w.shape_[3]);
+            GNN_ASSERT(shape_[3] == in.shape_[3]);
+            GNN_ASSERT(in.is_contiguous() && is_contiguous() && w.is_contiguous());
+
+            unsigned KX {w.shape_[0]}, KY {w.shape_[1]}, CI {w.shape_[2]}, CO {w.shape_[3]};
+            unsigned K {KX * KY * CI}, OW {shape_[0]}, OH {shape_[1]};
+            unsigned P {OW * OH * shape_[3]};
+
+            float* col {scratch(0, (size_t) K * P)};
+            float* tmp {scratch(1, (size_t) P * CO)};
+
+            kernels::im2col<<<BLK(K * P)>>>(in.es_, col, KX, KY, CI,
+                    in.shape_[0], in.shape_[1], OW, OH, stride, K * P);
+
+            const float alpha {1.0f}, beta {0.0f};
+            CUBLAS_CHECK(cublasSgemm(cublas_handle(), CUBLAS_OP_T, CUBLAS_OP_N,
+                    P, CO, K, &alpha, col, K, w.es_, K, &beta, tmp, P));
+
+            kernels::conv_unpermute_bias<<<BLK(P * CO)>>>(tmp, b.es_, es_, OW * OH, CO, P);
+            CUDA_CHECK(cudaGetLastError());
+            return *this;
+        }
+
         //lil note that this isn't changing cus of what nsys said
         __global__ void conv_grad_b(float* gb_es, const float* d_es,
                 KernelTensorInfo gb_kti, KernelTensorInfo d_kti)
@@ -554,6 +580,28 @@ namespace gnn
             if (threadIdx.x == 0)
                 atomicAdd(&gw_es[kx * kti.strides_[0] + ky * kti.strides_[1]
                         + ci * kti.strides_[2] + co * kti.strides_[3]], sd[0]);
+        }
+
+        Tensor& Tensor::conv_grad_w(const Tensor& in, const Tensor& delta, unsigned int stride)
+        {
+            GNN_ASSERT(dims_ == 4 && in.is_contiguous() && delta.is_contiguous() && is_contiguous());
+
+            unsigned KX {shape_[0]}, KY {shape_[1]}, CI {shape_[2]}, CO {shape_[3]};
+            unsigned K {KX * KY * CI}, OW {delta.shape_[0]}, OH {delta.shape_[1]};
+            unsigned P {OW * OH * delta.shape_[3]};
+
+            float* col {scratch(0, (size_t) K * P)};
+            float* dperm {scratch(1, (size_t) P * CO)};
+
+            kernels::im2col<<<BLK(K * P)>>>(in.es_, col, KX, KY, CI,
+                    in.shape_[0], in.shape_[1], OW, OH, stride, K * P);
+            kernels::conv_permute<<<BLK(P * CO)>>>(delta.es_, dperm, OW * OH, CO, P);
+
+            const float alpha {1.0f}, beta {0.0f};
+            CUBLAS_CHECK(cublasSgemm(cublas_handle(), CUBLAS_OP_N, CUBLAS_OP_N,
+                    K, CO, P, &alpha, col, K, dperm, P, &beta, es_, K));
+            CUDA_CHECK(cudaGetLastError());
+            return *this;
         }
 
         __global__ void conv_grad_in_naive(float* gin_es, const float* d_es, const float* w_es,

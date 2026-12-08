@@ -35,9 +35,11 @@ namespace gnn
         return (float) ((r >> 40) * (1.f / 16777216.f));
     }
 
+
     #define CUDA_CHECK(call) ::gnn::cuda_check(call, __FILE__, __LINE__)
     #define TENSOR_PRINT(t) (t).print(#t)
     #define TENSOR_INFO(t) (t).info(#t)
+    #define BLK(n) (unsigned int) (((n) + 255) / 256), 256
 
     // used bc we cant transfer shape and strides directly from the tensor object to the kernel
     struct KernelTensorInfo
