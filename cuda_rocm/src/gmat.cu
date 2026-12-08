@@ -419,7 +419,8 @@ namespace gnn
             size_t total {ow * oh * d_kti.shape_[3]};
 
             float s {};
-            for (size_t t {threadIdx.x}; t < total; t += blockDim.x)
+            size_t stride_t {(size_t) blockDim.x * gridDim.y};
+            for (size_t t {(size_t) blockIdx.y * blockDim.x + threadIdx.x}; t < total; t += stride_t)
             {
                 size_t ox {t % ow};
                 size_t r {t / ow};
@@ -437,7 +438,8 @@ namespace gnn
                 __syncthreads();
             }
 
-            if (threadIdx.x == 0) gb_es[co * gb_kti.strides_[0]] = sd[0];
+            if (threadIdx.x == 0)
+                atomicAdd(&gb_es[co * gb_kti.strides_[0]], sd[0]);
         }
 
         __global__ void conv_grad_w(float* gw_es, const float* in_es, const float* d_es,
@@ -456,7 +458,8 @@ namespace gnn
             size_t total {ow * oh * d_kti.shape_[3]};
 
             float s {};
-            for (size_t t {threadIdx.x}; t < total; t += blockDim.x)
+            size_t stride_t {(size_t) blockDim.x * gridDim.y};
+            for (size_t t {(size_t) blockIdx.y * blockDim.x + threadIdx.x}; t < total; t += stride_t)
             {
                 size_t ox {t % ow};
                 size_t r {t / ow};
@@ -480,8 +483,8 @@ namespace gnn
             }
 
             if (threadIdx.x == 0)
-                gw_es[kx * kti.strides_[0] + ky * kti.strides_[1]
-                    + ci * kti.strides_[2] + co * kti.strides_[3]] = sd[0];
+                atomicAdd(&gw_es[kx * kti.strides_[0] + ky * kti.strides_[1]
+                        + ci * kti.strides_[2] + co * kti.strides_[3]], sd[0]);
         }
 
         __global__ void conv_grad_in(float* gin_es, const float* d_es, const float* w_es,
@@ -1043,6 +1046,7 @@ namespace gnn
     {
         GNN_ASSERT(delta.dims_ == 4 && shape_[0] == delta.shape_[2]);
 
+        fill(0.0f);
         kernels::conv_grad_b<<<shape_[0], 256>>>(es_, delta.es_, kernel_info(), delta.kernel_info());
         CUDA_CHECK(cudaGetLastError());
         return *this;
@@ -1053,7 +1057,8 @@ namespace gnn
         GNN_ASSERT(dims_ == 4 && in.dims_ == 4 && delta.dims_ == 4);
         GNN_ASSERT(shape_[2] == in.shape_[2] && shape_[3] == delta.shape_[2]);
 
-        kernels::conv_grad_w<<<count_, 256>>>(es_, in.es_, delta.es_,
+        fill(0.0f);
+        kernels::conv_grad_w<<<dim3(count_, 16), 256>>>(es_, in.es_, delta.es_,
             kernel_info(), in.kernel_info(), delta.kernel_info(), count_, stride);
         CUDA_CHECK(cudaGetLastError());
         return *this;
