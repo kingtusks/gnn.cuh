@@ -1,5 +1,7 @@
 #include "gnn.cuh"
+#include <string>
 #include "../../datasets/mnist/mnist.h"
+#include "../../datasets/cifar_x/cifar_x.h"
 
 void test_xor()
 {
@@ -55,7 +57,7 @@ void test_conv_mnist()
     gnn::Tensor vo = test.slice(0, 784, 10);
 
     const unsigned int batch {128};
-    const size_t epochs {10};
+    const size_t epochs {30};
 
     gnn::NN nn({28, 28, 1},
             {gnn::conv_layer(16, 3, 3), gnn::max_pool_layer(2, 2),
@@ -66,12 +68,85 @@ void test_conv_mnist()
     nn.nn_test(vi, vo);
 }
 
+void test_cifar_10()
+{
+    const unsigned int n_train {50000}, n_test {10000};
+    const unsigned int classes {10};
+    const std::string d {"../datasets/cifar_x/data/cifar_10/"};
+
+    std::vector<uint8_t> tl, tr, vl, vr;
+    for (int b {1}; b <= 5; ++b)
+        Cifar::load_cifar((d + "data_batch_" + std::to_string(b) + ".bin").c_str(), 1, tl, tr);
+    Cifar::load_cifar((d + "test_batch.bin").c_str(), 1, vl, vr);
+
+    if (tl.size() != n_train || vl.size() != n_test) { printf("failed to load cifar-10\n"); return; }
+
+    std::vector<float> trd {Cifar::cifar_build_td(tl, tr, classes)};
+    std::vector<float> ted {Cifar::cifar_build_td(vl, vr, classes)};
+
+    const unsigned int stride {3072 + classes};
+    gnn::Tensor train({stride, n_train}, trd.data());
+    gnn::Tensor test({stride, n_test}, ted.data());
+
+    gnn::Tensor ti = train.slice(0, 0, 3072);
+    gnn::Tensor to = train.slice(0, 3072, classes);
+    gnn::Tensor vi = test.slice(0, 0, 3072);
+    gnn::Tensor vo = test.slice(0, 3072, classes);
+
+    const unsigned int batch {128};
+    const size_t epochs {20};
+
+    gnn::NN nn({32, 32, 3},
+            {gnn::conv_layer(32, 3, 3), gnn::max_pool_layer(2, 2),
+                gnn::conv_layer(64, 3, 3), gnn::max_pool_layer(2, 2),
+                gnn::flatten_layer(), gnn::dense_layer(128), gnn::dense_layer(classes)}, batch);
+
+    nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
+    nn.nn_test(vi, vo);
+}
+
+void test_cifar_100()
+{
+    const unsigned int n_train {50000}, n_test {10000};
+    const unsigned int classes {100};
+    const std::string d {"../datasets/cifar_x/data/cifar_100/"};
+
+    std::vector<uint8_t> tl, tr, vl, vr;
+    Cifar::load_cifar((d + "train.bin").c_str(), 2, tl, tr);
+    Cifar::load_cifar((d + "test.bin").c_str(), 2, vl, vr);
+
+    if (tl.size() != n_train || vl.size() != n_test) { printf("failed to load cifar-100\n"); return; }
+
+    std::vector<float> trd {Cifar::cifar_build_td(tl, tr, classes)};
+    std::vector<float> ted {Cifar::cifar_build_td(vl, vr, classes)};
+
+    const unsigned int stride {3072 + classes};
+    gnn::Tensor train({stride, n_train}, trd.data());
+    gnn::Tensor test({stride, n_test}, ted.data());
+
+    gnn::Tensor ti = train.slice(0, 0, 3072);
+    gnn::Tensor to = train.slice(0, 3072, classes);
+    gnn::Tensor vi = test.slice(0, 0, 3072);
+    gnn::Tensor vo = test.slice(0, 3072, classes);
+
+    const unsigned int batch {128};
+    const size_t epochs {20};
+
+    gnn::NN nn({32, 32, 3},
+            {gnn::conv_layer(32, 3, 3), gnn::max_pool_layer(2, 2),
+                gnn::conv_layer(64, 3, 3), gnn::max_pool_layer(2, 2),
+                gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(classes)}, batch);
+
+    nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
+    nn.nn_test(vi, vo);
+}
+
 int main()
 {
 #if 1
-    test_conv_mnist();
+    test_cifar_10();
 #else
-    test_dense_mnist();
+    test_cifar_100();
 #endif
     return 0;
 }

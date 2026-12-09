@@ -16,6 +16,8 @@ add_executable(gnn
     src/main.cu
     ../datasets/mnist/mnist.cpp
     ../datasets/mnist/mnist.h
+    ../datasets/cifar_x/cifar_x.cpp
+    ../datasets/cifar_x/cifar_x.h
 )
 
 find_package(CUDAToolkit REQUIRED)
