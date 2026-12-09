@@ -1,4 +1,4 @@
-#include "gmat.cuh"
+#include "gtensor.cuh"
 
 // voodoo magic right under ts
 #define CUBLAS_CHECK(call) do { cublasStatus_t s_ = (call); if (s_ != CUBLAS_STATUS_SUCCESS) { \

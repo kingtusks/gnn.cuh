@@ -1,7 +1,7 @@
 #pragma once
 #include <utility>
 #include <vector>
-#include "gmat.cuh"
+#include "gtensor.cuh"
 
 namespace gnn
 {

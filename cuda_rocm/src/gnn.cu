@@ -432,7 +432,7 @@ namespace gnn
                         nn_adam(g, m1, m2, ++t, r); break;
                 }
             }
-            if (e % 10 == 0)
+            if (e % 5 == 0)
                 printf("%zu: cost: %f\n", e, nn_cost(ti, to));
         }
     }

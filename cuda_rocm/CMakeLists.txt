@@ -9,8 +9,8 @@ set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 set(CMAKE_CUDA_ARCHITECTURES native)
 
 add_executable(gnn
-    src/gmat.cu
-    src/gmat.cuh
+    src/gtensor.cu
+    src/gtensor.cuh
     src/gnn.cu
     src/gnn.cuh
     src/main.cu
