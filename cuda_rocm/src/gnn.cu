@@ -121,6 +121,15 @@ namespace gnn
         return l;
     }
 
+    Layer pad_layer(unsigned int p)
+    {
+        Layer l;
+        l.type_ = LayerType::Pad;
+        l.pad_ = p;
+        l.activate_ = false;
+        return l;
+    }
+
     NN::NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch) :
         count_(layers.size()), batch_(batch), layers_(std::move(layers))
     {
@@ -154,6 +163,10 @@ namespace gnn
                 case LayerType::Flatten:
                     GNN_ASSERT(cur.size() == 4);
                     cur = {cur[0] * cur[1] * cur[2], batch};
+                    break;
+                case LayerType::Pad:
+                    GNN_ASSERT(cur.size() == 4);
+                    cur = {cur[0] + 2 * l.pad_, cur[1] + 2 * l.pad_, cur[2], batch};
                     break;
             }
             a_.push_back(Tensor(cur.data(), cur.size()));
@@ -230,6 +243,8 @@ namespace gnn
                     out.avg_pool(in, l.fx_, l.fy_, l.sx_, l.sy_); break;
                 case LayerType::Flatten:
                     out.copy_from(in.reshape({out.shape_[0], batch_})); break;
+                case LayerType::Pad:
+                    out.pad(in, 0.0f, l.pad_); break;
             }
 
             if (i + 1 == count_) out.softmax();
@@ -347,6 +362,14 @@ namespace gnn
                     g.a_[i - 1].copy_from(g_ai.reshape({p.shape_[0], p.shape_[1], p.shape_[2], p.shape_[3]}));
                     break;
                 }
+                case LayerType::Pad:
+                    if (i > 1)
+                    {
+                        const Tensor& p {a_[i - 1]};
+                        Tensor crop = g_ai.slice(0, l.pad_, p.shape_[0]).slice(1, l.pad_, p.shape_[1]);
+                        g.a_[i - 1].copy_from(crop);
+                    }
+                    break;
             }
         }
     }

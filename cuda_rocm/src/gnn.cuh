@@ -20,7 +20,8 @@ namespace gnn
         Conv,
         MaxPool,
         AvgPool,
-        Flatten
+        Flatten,
+        Pad
     }; //enum layertype
 
     struct Layer
@@ -29,6 +30,7 @@ namespace gnn
         unsigned int out_ {};
         unsigned int kx_ {}, ky_ {}, stride_ {1};
         unsigned int fx_ {}, fy_ {}, sx_ {}, sy_ {};
+        unsigned int pad {};
         bool activate_ {true};
         Tensor w_, b_;
 
@@ -41,6 +43,7 @@ namespace gnn
     Layer max_pool_layer(unsigned int f, unsigned int s);
     Layer avg_pool_layer(unsigned int f, unsigned int s);
     Layer flatten_layer();
+    Layer pad_layer(unsigned int p);
 
     // TODO: may make more specific constructors for pool with diff x and y
 
