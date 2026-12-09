@@ -312,6 +312,7 @@ namespace gnn
     {
         GNN_ASSERT(ti.shape_[1] == batch_ && to.shape_[1] == batch_);
         nn_load_batch(ti);
+        if (flip_) input().flip_h();
         nn_forward();
 
         unsigned int threads {256};
@@ -417,17 +418,18 @@ namespace gnn
 
         for (size_t e {1}; e <= epochs; ++e)
         {
+            float r {e > epochs * 3 / 4 ? rate * 0.1f : rate};
             for (unsigned int j {}; j + batch_ <= ti.shape_[1]; j += batch_)
             {
                 backprop(g, ti.slice(1, j, batch_), to.slice(1, j, batch_));
                 switch (opt)
                 {
                     case Optimizer::SGD:
-                        nn_sgd(g, rate); break;
+                        nn_sgd(g, r); break;
                     case Optimizer::SGDMomentum:
-                        nn_momentum(g, v, rate); break;
+                        nn_momentum(g, v, r); break;
                     case Optimizer::Adam:
-                        nn_adam(g, m1, m2, ++t, rate); break;
+                        nn_adam(g, m1, m2, ++t, r); break;
                 }
             }
             if (e % 10 == 0)

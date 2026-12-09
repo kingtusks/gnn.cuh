@@ -94,7 +94,7 @@ void test_cifar_10()
     gnn::Tensor vo = test.slice(0, 3072, classes);
 
     const unsigned int batch {128};
-    const size_t epochs {20};
+    const size_t epochs {40};
 
     gnn::NN nn({32, 32, 3},
         {gnn::pad_layer(1), gnn::conv_layer(32, 3, 3), gnn::pad_layer(1), gnn::conv_layer(32, 3, 3),
@@ -105,7 +105,9 @@ void test_cifar_10()
         gnn::max_pool_layer(2, 2),
         gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(10)}, batch);
 
+    nn.flip_ = true;
     nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
+    nn.flip_ = false;
     nn.nn_test(vi, vo);
 }
 
@@ -134,7 +136,7 @@ void test_cifar_100()
     gnn::Tensor vo = test.slice(0, 3072, classes);
 
     const unsigned int batch {128};
-    const size_t epochs {20};
+    const size_t epochs {40};
 
     gnn::NN nn({32, 32, 3},
         {gnn::pad_layer(1), gnn::conv_layer(32, 3, 3), gnn::pad_layer(1), gnn::conv_layer(32, 3, 3),
@@ -145,7 +147,9 @@ void test_cifar_100()
         gnn::max_pool_layer(2, 2),
         gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(10)}, batch);
 
+    nn.flip_ = true;
     nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
+    nn.flip_ = false;
     nn.nn_test(vi, vo);
 }
 
