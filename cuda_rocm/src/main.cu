@@ -97,9 +97,13 @@ void test_cifar_10()
     const size_t epochs {20};
 
     gnn::NN nn({32, 32, 3},
-            {gnn::conv_layer(32, 3, 3), gnn::max_pool_layer(2, 2),
-                gnn::conv_layer(64, 3, 3), gnn::max_pool_layer(2, 2),
-                gnn::flatten_layer(), gnn::dense_layer(128), gnn::dense_layer(classes)}, batch);
+        {gnn::pad_layer(1), gnn::conv_layer(32, 3, 3), gnn::pad_layer(1), gnn::conv_layer(32, 3, 3),
+        gnn::max_pool_layer(2, 2),
+        gnn::pad_layer(1), gnn::conv_layer(64, 3, 3), gnn::pad_layer(1), gnn::conv_layer(64, 3, 3),
+        gnn::max_pool_layer(2, 2),
+        gnn::pad_layer(1), gnn::conv_layer(128, 3, 3), gnn::pad_layer(1), gnn::conv_layer(128, 3, 3),
+        gnn::max_pool_layer(2, 2),
+        gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(10)}, batch);
 
     nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
     nn.nn_test(vi, vo);
@@ -133,9 +137,13 @@ void test_cifar_100()
     const size_t epochs {20};
 
     gnn::NN nn({32, 32, 3},
-            {gnn::conv_layer(32, 3, 3), gnn::max_pool_layer(2, 2),
-                gnn::conv_layer(64, 3, 3), gnn::max_pool_layer(2, 2),
-                gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(classes)}, batch);
+        {gnn::pad_layer(1), gnn::conv_layer(32, 3, 3), gnn::pad_layer(1), gnn::conv_layer(32, 3, 3),
+        gnn::max_pool_layer(2, 2),
+        gnn::pad_layer(1), gnn::conv_layer(64, 3, 3), gnn::pad_layer(1), gnn::conv_layer(64, 3, 3),
+        gnn::max_pool_layer(2, 2),
+        gnn::pad_layer(1), gnn::conv_layer(128, 3, 3), gnn::pad_layer(1), gnn::conv_layer(128, 3, 3),
+        gnn::max_pool_layer(2, 2),
+        gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(10)}, batch);
 
     nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
     nn.nn_test(vi, vo);

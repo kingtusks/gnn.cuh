@@ -30,7 +30,7 @@ namespace gnn
         unsigned int out_ {};
         unsigned int kx_ {}, ky_ {}, stride_ {1};
         unsigned int fx_ {}, fy_ {}, sx_ {}, sy_ {};
-        unsigned int pad {};
+        unsigned int pad_ {};
         bool activate_ {true};
         Tensor w_, b_;
 
