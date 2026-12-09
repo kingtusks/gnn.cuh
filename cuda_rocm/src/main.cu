@@ -151,10 +151,6 @@ void test_cifar_100()
 
 int main()
 {
-#if 1
     test_cifar_10();
-#else
-    test_cifar_100();
-#endif
     return 0;
 }

@@ -654,6 +654,29 @@ namespace gnn
 
             gin_es[gidx] = s / (float) (fx * fy);
         }
+
+        __global__ void flip_h(float* es, KernelTensorInfo kti, size_t count, std::uint64_t seed)
+        {
+            size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
+            if (i >= count) return;
+
+            size_t w {kti.shape_[0]};
+            size_t x {i % (w / 2)}; i /= (w / 2);
+            size_t y {i % kti.shape_[1]}; i /= kti.shape_[1];
+            size_t c {i % kti.shape_[2]};
+            size_t n {i / kti.shape_[2]};
+
+            //doesn't flip vvv
+            if (rand_float(seed, n) < 0.5f) return;
+
+            size_t base {y * kti.strides_[1] + c * kti.strides_[2] + n * kti.strides_[3]};
+            size_t l {base + x * kti.strides_[0]};
+            size_t r {base + (w - 1 - x) * kti.strides_[0]};
+
+            float t {es[l]};
+            es[l] = es[r];
+            es[r] = t;
+        }
     } // namespace kernels
 
     // constructors + ro5
@@ -1246,6 +1269,18 @@ namespace gnn
         unsigned int blocks {(unsigned int) ((count_ + threads - 1) / threads)};
         kernels::avg_pool_grad<<<blocks, threads>>>(es_, delta.es_,
                 kernel_info(), delta.kernel_info(), count_, fx, fy, sx, sy);
+        CUDA_CHECK(cudaGetLastError());
+        return *this;
+    }
+
+    Tensor& Tensor::flip_h()
+    {
+        GNN_ASSERT(dims_ == 4 && shape_[0] >= 2);
+
+        size_t count {(size_t) (shape_[0] / 2) * shape_[1] * shape_[2] * shape_[3]};
+        unsigned int threads {256};
+        unsigned int blocks {(unsigned int) ((count + threads - 1) / threads)};
+        kernels::flip_h<<<blocks, threads>>>(es_, kernel_info(), count, ++tensor_rand_seed);
         CUDA_CHECK(cudaGetLastError());
         return *this;
     }
