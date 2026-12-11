@@ -920,6 +920,20 @@ namespace gnn
         return *this;
     }
 
+    Tensor& Tensor::random_shift(const Tensor& src, unsigned int p)
+    {
+        GNN_ASSERT(dims_ == 4 && src.dims_ == 4);
+        for (size_t i {}; i < 4; ++i)
+            GNN_ASSERT(shape_[i] == src.shape_[i]);
+
+        unsigned int threads {256};
+        unsigned int blocks {(unsigned int) ((count_ + threads - 1) / threads)};
+        kernels::random_shift<<<blocks, threads>>>(es_, src.es_, kernel_info(), src.kernel_info(),
+                count_, p, ++tensor_rand_seed);
+        CUDA_CHECK(cudaGetLastError());
+        return *this;
+    }
+
     Tensor& Tensor::sgd(const Tensor& g, float rate)
     {
         same_structure(g);

@@ -80,6 +80,7 @@ namespace gnn
         Tensor& fill(float n);
         Tensor& rand(float low = {0.0f}, float high = {1.0f});
         Tensor& pad(const Tensor& src, float p_num = {0.0f}, unsigned int p_size = {1});
+        Tensor& random_shift(const Tensor& src, unsigned int p);
         Tensor& sgd(const Tensor& g, float rate);
         Tensor& momentum(const Tensor& g, Tensor& v, float rate);
         Tensor& adam(const Tensor& g, Tensor& m1, Tensor& m2, size_t t, float b1 = {0.9f}, float b2 = {0.999f}, float rate = {1e-3f}, float eps = {1e-8f});
