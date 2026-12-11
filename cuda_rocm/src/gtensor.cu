@@ -121,6 +121,32 @@ namespace gnn
             es[d_idx] = inside ? src_es[src_idx] : p_num;
         }
 
+        __global__ void random_shift(float* es, const float* src_es,
+                KernelTensorInfo kti, KernelTensorInfo s_kti,
+                size_t count, unsigned int p, std::uint64_t seed)
+        {
+            size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
+            if (i >= count) return;
+
+            size_t d_idx {}, x {}, y {}, c {}, n {};
+            for (size_t j {}; j < 4; ++j)
+            {
+                size_t v {i % kti.shape_[j]};
+                i /= kti.shape_[j];
+                d_idx += v * kti.strides_[j];
+                if (j == 0) x = v; else if (j == 1) y = v; else if (j == 2) c = v; else n = v;
+            }
+
+            int dx {(int) (rand_float(seed, 2 * n)     * (2 * p + 1)) - (int) p};
+            int dy {(int) (rand_float(seed, 2 * n + 1) * (2 * p + 1)) - (int) p};
+
+            int sx {(int) x + dx}, sy {(int) y + dy};
+            bool inside {sx >= 0 && sy >= 0 && sx < (int) kti.shape_[0] && sy < (int) kti.shape_[1]};
+
+            es[d_idx] = inside ? src_es[sx * s_kti.strides_[0] + sy * s_kti.strides_[1]
+                                    + c * s_kti.strides_[2] + n * s_kti.strides_[3]] : 0.0f;
+        }
+
         __global__ void sgd(float* es, float* g_es, KernelTensorInfo kti,
                 size_t count, float rate)
         {

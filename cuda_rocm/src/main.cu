@@ -3,6 +3,6 @@
 
 int main()
 {
-    tests::test_xor();
+    tests::test_cifar_10();
     return 0;
 }
