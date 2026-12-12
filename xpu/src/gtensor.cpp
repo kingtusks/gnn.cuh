@@ -100,6 +100,42 @@ namespace gnn
         q.memcpy(es_, host_data, count_ * sizeof(float)).wait();
     }
 
+    Tensor Tensor::reshape(std::initializer_list<unsigned int> dims) const
+    {
+        GNN_ASSERT(is_contiguous());
+        GNN_ASSERT(dims.size() > 0 && dims.size() <= max_dims);
+
+        Tensor t;
+        t.owns_ = false;
+        t.es_ = es_;
+        t.dims_ = dims.size();
+        t.count_ = 1;
+
+        size_t i {};
+        for (unsigned int d : dims)
+        {
+            t.shape_[i++] = d;
+            t.count_ *= d;
+        }
+        GNN_ASSERT(t.count_ == count_);
+
+        t.strides_[0] = 1;
+        for (size_t j {}; ++j < t.dims_;)
+            t.strides_[j] = t.strides_[j - 1] * t.shape_[j - 1];
+        return t;
+    }
+
+    bool Tensor::is_contiguous() const
+    {
+        size_t expected {1};
+        for (size_t i {}; i < dims_; ++i)
+        {
+            if (shape_[i] > 1 && strides_[i] != expected) return false;
+            expected *= shape_[i];
+        }
+        return true;
+    }
+
     void Tensor::print(const char* name) const
     {
         if (count_ == 0)
