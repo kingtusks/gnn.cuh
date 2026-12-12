@@ -2,7 +2,7 @@
 
 set -e
 
-. /opt/intel/oneapi/setvars.sh >/dev/null
+. /opt/intel/oneapi/setvars.sh --force >/dev/null || true
 
 export ONEAPI_DEVICE_SELECTOR=${ONEAPI_DEVICE_SELECTOR:-level_zero:gpu}
 
