@@ -16,7 +16,10 @@ namespace gnn
     inline std::uint64_t tensor_rand_seed {0x457ULL};
     constexpr size_t max_dims {5};
 
+    //in_order is to help replicate cuda
     inline sycl::queue q {sycl::property::queue::in_order()};
+
+    #define TENSOR_PRINT(t) (t).print(#t)
 
     struct Tensor
     {
@@ -27,13 +30,19 @@ namespace gnn
         unsigned int strides_[max_dims] {};
         float* es_ {};
 
-        // TODO: ro5
+        //cc, mc, ca, ma, d
+        Tensor(const Tensor& other);
+        Tensor(Tensor&& other) noexcept;
+        Tensor& operator=(const Tensor& other);
+        Tensor& operator=(Tensor&& other) noexcept;
         ~Tensor();
 
-        // TODO: other constructors
         Tensor() = default;
+        Tensor(const unsigned int* shape, size_t n_dims);
         Tensor(std::initializer_list<unsigned int> dims);
+        Tensor(std::initializer_list<unsigned int> dims, std::initializer_list<float> data);
+        Tensor(std::initializer_list<unsigned int> dims, const float* data);
 
-        void print(const char* name);
-    };
-}
+        void print(const char* name) const;
+    }; //struct Tensor
+} //namespace gnn
