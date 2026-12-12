@@ -181,7 +181,7 @@ namespace gnn
 
         __global__ void adam(float* es, float* g_es, float* m1_es, float* m2_es,
                 KernelTensorInfo kti, size_t count, float b1, float b2, float c1, float c2,
-                float rate, float eps)
+                float rate, float eps, float wd)
         {
             size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
             if (i >= count) return;
@@ -934,30 +934,31 @@ namespace gnn
         return *this;
     }
 
-    Tensor& Tensor::sgd(const Tensor& g, float rate)
+    Tensor& Tensor::sgd(const Tensor& g, float rate, float wd)
     {
         same_structure(g);
 
         unsigned int threads {256};
         unsigned int blocks {(unsigned int) (count_ + threads - 1) / threads};
-        kernels::sgd<<<blocks, threads>>>(es_, g.es_, kernel_info(), count_, rate);
+        kernels::sgd<<<blocks, threads>>>(es_, g.es_, kernel_info(), count_, rate, wd);
         CUDA_CHECK(cudaGetLastError());
         return *this;
     }
 
-    Tensor& Tensor::momentum(const Tensor& g, Tensor& v, float rate)
+    Tensor& Tensor::momentum(const Tensor& g, Tensor& v, float rate, float wd)
     {
         same_structure(g);
         same_structure(v);
 
         unsigned int threads {256};
         unsigned int blocks {(unsigned int) (count_ + threads - 1) / threads};
-        kernels::momentum<<<blocks, threads>>>(es_, g.es_, v.es_, kernel_info(), count_, rate);
+        kernels::momentum<<<blocks, threads>>>(es_, g.es_, v.es_, kernel_info(), count_, rate, wd);
         CUDA_CHECK(cudaGetLastError());
         return *this;
     }
 
-    Tensor& Tensor::adam(const Tensor& g, Tensor& m1, Tensor& m2, size_t t, float b1, float b2, float rate, float eps)
+    Tensor& Tensor::adam(const Tensor& g, Tensor& m1, Tensor& m2,
+            size_t t, float b1, float b2, float rate, float eps, float wd)
     {
         GNN_ASSERT(t > 0);
         same_structure(g);
@@ -970,7 +971,7 @@ namespace gnn
         unsigned int threads {256};
         unsigned int blocks {(unsigned int) (count_ + threads - 1) / threads};
         kernels::adam<<<blocks, threads>>>(es_, g.es_, m1.es_, m2.es_, kernel_info(),
-                count_, b1, b2, c1, c2, rate, eps);
+                count_, b1, b2, c1, c2, rate, eps, wd);
         CUDA_CHECK(cudaGetLastError());
         return *this;
     }

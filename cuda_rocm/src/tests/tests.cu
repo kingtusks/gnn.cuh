@@ -98,8 +98,8 @@ namespace tests
         gnn::Tensor vi = test.slice(0, 0, 3072);
         gnn::Tensor vo = test.slice(0, 3072, classes);
 
-        const unsigned int batch {256};
-        const size_t epochs {20};
+        const unsigned int batch {64};
+        const size_t epochs {60};
 
         gnn::NN nn({32, 32, 3},
             {gnn::pad_layer(1), gnn::conv_layer(32, 3, 3), gnn::pad_layer(1), gnn::conv_layer(32, 3, 3),
