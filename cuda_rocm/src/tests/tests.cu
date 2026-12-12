@@ -98,8 +98,8 @@ namespace tests
         gnn::Tensor vi = test.slice(0, 0, 3072);
         gnn::Tensor vo = test.slice(0, 3072, classes);
 
-        const unsigned int batch {128};
-        const size_t epochs {40};
+        const unsigned int batch {256};
+        const size_t epochs {20};
 
         gnn::NN nn({32, 32, 3},
             {gnn::pad_layer(1), gnn::conv_layer(32, 3, 3), gnn::pad_layer(1), gnn::conv_layer(32, 3, 3),
@@ -111,8 +111,12 @@ namespace tests
             gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(10)}, batch);
 
         nn.flip_ = true;
+        nn.shift_ = 4;
+        nn.wd_ = 1e-2f;
         nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
         nn.flip_ = false;
+        nn.shift_ = 0;
+
         nn.nn_test(vi, vo);
     }
 

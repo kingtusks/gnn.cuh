@@ -148,7 +148,7 @@ namespace gnn
         }
 
         __global__ void sgd(float* es, float* g_es, KernelTensorInfo kti,
-                size_t count, float rate)
+                size_t count, float rate, float wd)
         {
             size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
             if (i >= count) return;
@@ -159,11 +159,11 @@ namespace gnn
                 idx += (i % kti.shape_[j]) * kti.strides_[j];
                 i /= kti.shape_[j];
             }
-            es[idx] -= rate * g_es[idx];
+            es[idx] -= rate * (g_es[idx] + wd * es[idx]);
         }
 
         __global__ void momentum(float* es, float* g_es, float* v_es,
-                KernelTensorInfo kti, size_t count, float rate)
+                KernelTensorInfo kti, size_t count, float rate, float wd)
         {
             size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
             if (i >= count) return;
@@ -174,7 +174,7 @@ namespace gnn
                 idx += (i % kti.shape_[j]) * kti.strides_[j];
                 i /= kti.shape_[j];
             }
-            float v {0.9f * v_es[idx] + g_es[idx]};
+            float v {0.9f * v_es[idx] + g_es[idx] + wd * es[idx]};
             v_es[idx] = v;
             es[idx] -= rate * v;
         }
@@ -196,7 +196,7 @@ namespace gnn
             float a {b1 * m1_es[idx] + (1.0f - b1) * grad};
             float b {b2 * m2_es[idx] + (1.0f - b2) * grad * grad};
             m1_es[idx] = a; m2_es[idx] = b;
-            es[idx] -= rate * (a / c1) / (sqrtf(b / c2) + eps);
+            es[idx] -= rate * ((a / c1) / (sqrtf(b / c2) + eps) + wd * es[idx]);
         }
 
         __device__ __forceinline__ void group_pool(size_t i, const KernelTensorInfo& kti,

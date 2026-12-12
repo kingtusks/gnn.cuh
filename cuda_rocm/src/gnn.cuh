@@ -56,6 +56,9 @@ namespace gnn
         Tensor dc_ {1};
         Tensor stage_ {};
         bool flip_ {false};
+        Tensor fl_;
+        unsigned int shift_ {0};
+        float wd_ {0.0f};
 
         NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch);
 

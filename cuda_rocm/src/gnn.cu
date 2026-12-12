@@ -138,6 +138,7 @@ namespace gnn
 
         a_.reserve(count_ + 1);
         a_.push_back(Tensor(cur.data(), cur.size()));
+        if (cur.size() == 4) fl_ = Tensor(cur.data(), cur.size());
 
         for (Layer& l : layers_)
         {
@@ -312,7 +313,14 @@ namespace gnn
     {
         GNN_ASSERT(ti.shape_[1] == batch_ && to.shape_[1] == batch_);
         nn_load_batch(ti);
+
+        if (shift_ > 0)
+        {
+            fl_.copy_from(input());
+            input().random_shift(fl_, shift_);
+        }
         if (flip_) input().flip_h();
+
         nn_forward();
 
         unsigned int threads {256};
@@ -432,7 +440,7 @@ namespace gnn
                         nn_adam(g, m1, m2, ++t, r); break;
                 }
             }
-            if (e % 5 == 0)
+            if (e % 10 == 0)
                 printf("%zu: cost: %f\n", e, nn_cost(ti, to));
         }
     }
