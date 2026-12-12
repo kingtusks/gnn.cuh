@@ -21,6 +21,13 @@ namespace gnn
 
     #define TENSOR_PRINT(t) (t).print(#t)
 
+    struct KernelTensorInfo
+    {
+        unsigned int dims_;
+        unsigned int shape_[max_dims];
+        unsigned int strides_[max_dims];
+    }; //struct KernelTensorInfo
+
     struct Tensor
     {
         bool owns_ {true};
@@ -45,7 +52,9 @@ namespace gnn
 
         Tensor reshape(std::initializer_list<unsigned int> dims) const;
         Tensor slice(unsigned int dim, unsigned int start, unsigned int len) const;
+        Tensor& copy_from(const Tensor& src);
         bool is_contiguous() const;
+        KernelTensorInfo kernel_info() const;
         void print(const char* name) const;
     }; //struct Tensor
 } //namespace gnn

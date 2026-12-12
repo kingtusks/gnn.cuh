@@ -2,6 +2,25 @@
 
 namespace gnn
 {
+    namespace kernels
+    {
+        void copy_from(float* es, const float* src_es,
+                KernelTensorInfo kti, KernelTensorInfo src_kti, size_t count)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, d_idx {}, s_idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    size_t c {i % kti.shape_[j]};
+                    i /= kti.shape_[j];
+                    d_idx += c * kti.strides_[j];
+                    s_idx += c * src_kti.strides_[j];
+                }
+                es[d_idx] = src_es[s_idx];
+            });
+        }
+    }
+
     //constructors + ro5
     Tensor::~Tensor()
     {
@@ -100,6 +119,8 @@ namespace gnn
         q.memcpy(es_, host_data, count_ * sizeof(float)).wait();
     }
 
+    //public impl
+
     Tensor Tensor::reshape(std::initializer_list<unsigned int> dims) const
     {
         GNN_ASSERT(is_contiguous());
@@ -145,6 +166,16 @@ namespace gnn
         return t;
     }
 
+    Tensor& Tensor::copy_from(const Tensor& src)
+    {
+        GNN_ASSERT(dims_ == src.dims_);
+        for (size_t i {}; i < dims_; ++i)
+            GNN_ASSERT(shape_[i] == src.shape_[i]);
+
+        kernels::copy_from(es_, src.es_, kernel_info(), src.kernel_info(), count_);
+        return *this;
+    }
+
     bool Tensor::is_contiguous() const
     {
         size_t expected {1};
@@ -154,6 +185,18 @@ namespace gnn
             expected *= shape_[i];
         }
         return true;
+    }
+
+    KernelTensorInfo Tensor::kernel_info() const
+    {
+        KernelTensorInfo kti {};
+        kti.dims_ = dims_;
+        for (size_t i {}; i < dims_; ++i)
+        {
+            kti.shape_[i] = shape_[i];
+            kti.strides_[i] = strides_[i];
+        }
+        return kti;
     }
 
     void Tensor::print(const char* name) const
