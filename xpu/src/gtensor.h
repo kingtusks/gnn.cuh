@@ -20,6 +20,7 @@ namespace gnn
     inline sycl::queue q {sycl::property::queue::in_order()};
 
     #define TENSOR_PRINT(t) (t).print(#t)
+    #define TENSOR_INFO(t) (t).info(#t)
 
     struct KernelTensorInfo
     {
@@ -55,6 +56,7 @@ namespace gnn
         Tensor& copy_from(const Tensor& src);
         bool is_contiguous() const;
         KernelTensorInfo kernel_info() const;
+        void info(const char* name) const;
         void print(const char* name) const;
     }; //struct Tensor
 } //namespace gnn
