@@ -5,13 +5,15 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 add_executable(gnn_sycl
-    src/gmat.cpp
-    src/gmat.h
+    src/gtensor.cpp
+    src/gtensor.h
     src/gnn.cpp
     src/gnn.h
     src/main.cpp
     ../datasets/mnist/mnist.cpp
     ../datasets/mnist/mnist.h
+    ../datasets/cifar_x/cifar_x.cpp
+    ../datasets/cifar_x/cifar_x.h
 )
 
 target_compile_options(gnn_sycl PRIVATE -fsycl -Wall)
