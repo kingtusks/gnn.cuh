@@ -1,2 +1,2 @@
 #pragma once
-#include "gmat.h"
+#include "gtensor.h"
