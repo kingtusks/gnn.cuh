@@ -125,6 +125,26 @@ namespace gnn
         return t;
     }
 
+    Tensor Tensor::slice(unsigned int dim, unsigned int start, unsigned int len) const
+    {
+        GNN_ASSERT(dim < dims_ && len > 0 && start + len <= shape_[dim]);
+
+        Tensor t;
+        t.owns_ = false;
+        t.dims_ = dims_;
+        t.es_ = es_ + start * strides_[dim];
+        t.count_ = count_ / shape_[dim] * len;
+
+        for (size_t i {}; i < dims_; ++i)
+        {
+            t.shape_[i] = shape_[i];
+            t.strides_[i] = strides_[i];
+        }
+
+        t.shape_[dim] = len;
+        return t;
+    }
+
     bool Tensor::is_contiguous() const
     {
         size_t expected {1};

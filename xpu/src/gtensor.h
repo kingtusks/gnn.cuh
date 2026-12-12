@@ -44,6 +44,7 @@ namespace gnn
         Tensor(std::initializer_list<unsigned int> dims, const float* data);
 
         Tensor reshape(std::initializer_list<unsigned int> dims) const;
+        Tensor slice(unsigned int dim, unsigned int start, unsigned int len) const;
         bool is_contiguous() const;
         void print(const char* name) const;
     }; //struct Tensor
