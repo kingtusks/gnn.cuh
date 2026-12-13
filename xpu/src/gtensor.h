@@ -35,6 +35,13 @@ namespace gnn
         return (float) ((r >> 40) * (1.f / 16777216.f));
     }
 
+    inline void atomic_add(float* p, float v)
+    {
+        sycl::atomic_ref<float, sycl::memory_order::relaxed, sycl::memory_scope::device,
+                         sycl::access::address_space::global_space> a {*p};
+        a.fetch_add(v);
+    }
+
     #define TENSOR_PRINT(t) (t).print(#t)
     #define TENSOR_INFO(t) (t).info(#t)
 

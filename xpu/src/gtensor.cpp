@@ -9,13 +9,6 @@ namespace gnn
         tensor_rand_seed = seed;
     }
 
-    inline void atomic_add(float* p, float v)
-    {
-        sycl::atomic_ref<float, sycl::memory_order::relaxed, sycl::memory_scope::device,
-                         sycl::access::address_space::global_space> a {*p};
-        a.fetch_add(v);
-    }
-
     static float* scratch(int slot, size_t n)
     {
         static float* buf[3] {};
