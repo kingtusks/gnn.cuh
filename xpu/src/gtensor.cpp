@@ -187,6 +187,16 @@ namespace gnn
         return true;
     }
 
+    void Tensor::same_structure(const Tensor& other) const
+    {
+        GNN_ASSERT(dims_ == other.dims_);
+        for (size_t i {}; i < dims_; ++i)
+        {
+            GNN_ASSERT(shape_[i] == other.shape_[i]);
+            GNN_ASSERT(strides_[i] == other.strides_[i]);
+        }
+    }
+
     KernelTensorInfo Tensor::kernel_info() const
     {
         KernelTensorInfo kti {};

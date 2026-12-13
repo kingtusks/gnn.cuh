@@ -55,6 +55,7 @@ namespace gnn
         Tensor slice(unsigned int dim, unsigned int start, unsigned int len) const;
         Tensor& copy_from(const Tensor& src);
         bool is_contiguous() const;
+        void same_structure(const Tensor& other) const;
         KernelTensorInfo kernel_info() const;
         void info(const char* name) const;
         void print(const char* name) const;
