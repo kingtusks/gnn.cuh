@@ -9,6 +9,28 @@ namespace gnn
         tensor_rand_seed = seed;
     }
 
+    inline void atomic_add(float* p, float v)
+    {
+        sycl::atomic_ref<float, sycl::memory_order::relaxed, sycl::memory_scope::device,
+                         sycl::access::address_space::global_space> a {*p};
+        a.fetch_add(v);
+    }
+
+    static float* scratch(int slot, size_t n)
+    {
+        static float* buf[3] {};
+        static size_t cap[3] {};
+        if (cap[slot] < n)
+        {
+            q.wait();
+            if (buf[slot]) sycl::free(buf[slot], q);
+            buf[slot] = sycl::malloc_device<float>(n, q);
+            GNN_ASSERT(buf[slot]);
+            cap[slot] = n;
+        }
+        return buf[slot];
+    }
+
     namespace kernels
     {
         void copy_from(float* es, const float* src_es,
@@ -421,6 +443,108 @@ namespace gnn
                     col[j * st] /= sum;
             });
         }
+
+        void im2col(const float* in, float* col,
+                unsigned KX, unsigned KY, unsigned CI, unsigned IW, unsigned IH,
+                unsigned OW, unsigned OH, unsigned stride, unsigned total)
+        {
+            q.parallel_for(sycl::range<1>(total), [=](sycl::id<1> id) {
+                unsigned i {(unsigned) id[0]};
+
+                unsigned K {KX * KY * CI};
+                unsigned k {i % K}, p {i / K};
+                unsigned kx {k % KX}; k /= KX;
+                unsigned ky {k % KY}; unsigned ci {k / KY};
+                unsigned ox {p % OW}; p /= OW;
+                unsigned oy {p % OH}; unsigned n {p / OH};
+
+                col[i] = in[((n * CI + ci) * IH + oy * stride + ky) * IW + ox * stride + kx];
+            });
+        }
+
+        void col2im(const float* dcol, float* gin,
+                unsigned KX, unsigned KY, unsigned CI, unsigned IW, unsigned IH,
+                unsigned OW, unsigned OH, unsigned stride, unsigned total)
+        {
+            q.parallel_for(sycl::range<1>(total), [=](sycl::id<1> id) {
+                unsigned i {(unsigned) id[0]};
+
+                unsigned K {KX * KY * CI};
+                unsigned k {i % K}, p {i / K};
+                unsigned kx {k % KX}; k /= KX;
+                unsigned ky {k % KY}; unsigned ci {k / KY};
+                unsigned ox {p % OW}; p /= OW;
+                unsigned oy {p % OH}; unsigned n {p / OH};
+
+                atomic_add(&gin[((n * CI + ci) * IH + oy * stride + ky) * IW + ox * stride + kx], dcol[i]);
+            });
+        }
+
+        void conv_permute(const float* delta, float* dperm,
+                unsigned OHW, unsigned CO, unsigned P)
+        {
+            q.parallel_for(sycl::range<1>((size_t) P * CO), [=](sycl::id<1> id) {
+                unsigned i {(unsigned) id[0]};
+
+                unsigned pall {i % P}, co {i / P};
+                unsigned n {pall / OHW}, pn {pall % OHW};
+                dperm[i] = delta[pn + OHW * (co + CO * n)];
+            });
+        }
+
+        void conv_unpermute_bias(const float* tmp, const float* b, float* out,
+                unsigned OHW, unsigned CO, unsigned P)
+        {
+            q.parallel_for(sycl::range<1>((size_t) P * CO), [=](sycl::id<1> id) {
+                unsigned i {(unsigned) id[0]};
+
+                unsigned pall {i % P}, co {i / P};
+                unsigned n {pall / OHW}, pn {pall % OHW};
+                out[pn + OHW * (co + CO * n)] = tmp[i] + b[co];
+            });
+        }
+
+        void conv_grad_b(float* gb_es, const float* d_es,
+                KernelTensorInfo gb_kti, KernelTensorInfo d_kti)
+        {
+            constexpr size_t threads {256}, splits {16};
+            const size_t CO {d_kti.shape_[2]};
+
+            q.submit([&](sycl::handler& h) {
+                sycl::local_accessor<float, 1> sd {sycl::range<1>(threads), h};
+
+                h.parallel_for(sycl::nd_range<2>(sycl::range<2>(CO, splits * threads), sycl::range<2>(1, threads)),
+                        [=](sycl::nd_item<2> it) {
+                    size_t co {it.get_group(0)};
+                    size_t by {it.get_group(1)};
+                    size_t tx {it.get_local_id(1)};
+
+                    size_t ow {d_kti.shape_[0]}, oh {d_kti.shape_[1]};
+                    size_t total {ow * oh * d_kti.shape_[3]};
+
+                    float s {};
+                    for (size_t t {by * threads + tx}; t < total; t += threads * splits)
+                    {
+                        size_t ox {t % ow};
+                        size_t r {t / ow};
+                        size_t oy {r % oh};
+                        size_t n {r / oh};
+                        s += d_es[ox * d_kti.strides_[0] + oy * d_kti.strides_[1]
+                                + co * d_kti.strides_[2] + n * d_kti.strides_[3]];
+                    }
+
+                    sd[tx] = s;
+                    sycl::group_barrier(it.get_group());
+                    for (size_t k {threads / 2}; k > 0; k >>= 1)
+                    {
+                        if (tx < k) sd[tx] += sd[tx + k];
+                        sycl::group_barrier(it.get_group());
+                    }
+
+                    if (tx == 0) atomic_add(&gb_es[co * gb_kti.strides_[0]], sd[0]);
+                });
+            });
+        }
     } //namespace kernels
 
     //constructors + ro5
@@ -815,6 +939,8 @@ namespace gnn
         kernels::softmax(es_, kernel_info());
         return *this;
     }
+
+
 
     KernelTensorInfo Tensor::kernel_info() const
     {
