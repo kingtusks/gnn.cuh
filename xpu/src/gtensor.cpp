@@ -2,6 +2,12 @@
 
 namespace gnn
 {
+    //non-Tensor functions
+    void set_seed(std::uint64_t seed)
+    {
+        tensor_rand_seed = seed;
+    }
+
     namespace kernels
     {
         void copy_from(float* es, const float* src_es,
@@ -17,6 +23,33 @@ namespace gnn
                     s_idx += c * src_kti.strides_[j];
                 }
                 es[d_idx] = src_es[s_idx];
+            });
+        }
+
+        void fill(float* es, KernelTensorInfo kti, size_t count, float n)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    idx += (i % kti.shape_[j]) * kti.strides_[j];
+                    i /= kti.shape_[j];
+                }
+                es[idx] = n;
+            });
+        }
+
+        void rand(float* es, KernelTensorInfo kti,
+                size_t count, std::uint64_t seed, float low, float high)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, i2 {id[0]}, idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    idx += (i % kti.shape_[j]) * kti.strides_[j];
+                    i /= kti.shape_[j];
+                }
+                es[idx] = rand_float(seed, i2) * (high - low) + low;
             });
         }
     }
@@ -195,6 +228,19 @@ namespace gnn
             GNN_ASSERT(shape_[i] == other.shape_[i]);
             GNN_ASSERT(strides_[i] == other.strides_[i]);
         }
+    }
+
+    Tensor& Tensor::fill(float n)
+    {
+        kernels::fill(es_, kernel_info(), count_, n);
+        return *this;
+    }
+
+    Tensor& Tensor::rand(float low, float high)
+    {
+        std::uint64_t seed {++tensor_rand_seed};
+        kernels::rand(es_, kernel_info(), count_, seed, low, high);
+        return *this;
     }
 
     KernelTensorInfo Tensor::kernel_info() const

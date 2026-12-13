@@ -19,6 +19,22 @@ namespace gnn
     //in_order is to help replicate cuda
     inline sycl::queue q {sycl::property::queue::in_order()};
 
+    void set_seed(std::uint64_t seed);
+
+    inline std::uint64_t splitmix64(std::uint64_t x)
+    {
+        x += 0x9E3779B97F4A7C15ULL;
+        x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
+        return (x ^ (x >> 31));
+    }
+
+    inline float rand_float(std::uint64_t seed, std::uint64_t i)
+    {
+        std::uint64_t r {splitmix64(splitmix64(seed) ^ i)};
+        return (float) ((r >> 40) * (1.f / 16777216.f));
+    }
+
     #define TENSOR_PRINT(t) (t).print(#t)
     #define TENSOR_INFO(t) (t).info(#t)
 
@@ -56,6 +72,8 @@ namespace gnn
         Tensor& copy_from(const Tensor& src);
         bool is_contiguous() const;
         void same_structure(const Tensor& other) const;
+        Tensor& fill(float n);
+        Tensor& rand(float low = 0.0f, float high = 1.0f);
         KernelTensorInfo kernel_info() const;
         void info(const char* name) const;
         void print(const char* name) const;
