@@ -1,0 +1,10 @@
+#pragma once
+
+namespace tests
+{
+    void test_xor();
+    void test_dense_mnist();
+    void test_conv_mnist();
+    void test_cifar_10();
+    void test_cifar_100();
+}
