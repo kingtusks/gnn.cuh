@@ -79,6 +79,45 @@ namespace gnn
             });
         }
 
+        void random_shift(float* es, const float* src_es,
+                KernelTensorInfo kti, KernelTensorInfo s_kti,
+                size_t count, unsigned int p, std::uint64_t seed)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, d_idx {}, x {}, y {}, c {}, n {};
+
+                for (size_t j {}; j < 4; ++j)
+                {
+                    size_t v {i % kti.shape_[j]};
+                    i /= kti.shape_[j];
+
+                    d_idx += v * kti.strides_[j];
+
+                    if (j == 0) x = v;
+                    else if (j == 1) y = v;
+                    else if (j == 2) c = v;
+                    else n = v;
+                }
+
+                int dx {(int) (rand_float(seed, 2 * n) * (2 * p + 1)) - (int) p};
+                int dy {(int) (rand_float(seed, 2 * n + 1) * (2 * p + 1)) - (int) p};
+
+                int sx {(int) x + dx};
+                int sy {(int) y + dy};
+
+                bool inside {
+                    sx >= 0 && sy >= 0 &&
+                    sx < (int) kti.shape_[0] &&
+                    sy < (int) kti.shape_[1]
+                };
+
+                es[d_idx] = inside
+                    ? src_es[sx * s_kti.strides_[0] + sy * s_kti.strides_[1] +
+                            c * s_kti.strides_[2] + n * s_kti.strides_[3]]
+                    : 0.0f;
+            });
+        }
+
         void sgd(float* es, float* g_es, KernelTensorInfo kti,
                 size_t count, float rate, float wd)
         {
@@ -454,6 +493,19 @@ namespace gnn
             GNN_ASSERT(shape_[j] == src.shape_[j] + (j < 2 ? 2 * p_size : 0));
 
         kernels::pad(es_, src.es_, kernel_info(), src.kernel_info(), count_, p_size, p_num);
+        return *this;
+    }
+
+    Tensor& Tensor::random_shift(const Tensor& src, unsigned int p)
+    {
+        GNN_ASSERT(dims_ == 4 && src.dims_ == 4);
+
+        for (size_t i {}; i < 4; ++i)
+            GNN_ASSERT(shape_[i] == src.shape_[i]);
+
+        kernels::random_shift(es_, src.es_, kernel_info(), src.kernel_info(),
+                count_, p, ++tensor_rand_seed);
+
         return *this;
     }
 
