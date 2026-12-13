@@ -12,6 +12,12 @@ add_executable(gnn
     src/gnn.cpp
     src/gnn.h
     src/main.cpp
+    src/tests/tests.cu
+    src/tests/tests.cuh
+    ../datasets/mnist/mnist.cpp
+    ../datasets/mnist/mnist.h
+    ../datasets/cifar_x/cifar_x.cpp
+    ../datasets/cifar_x/cifar_x.h
 )
 
 target_compile_options(gnn PRIVATE -fsycl -Wall)
