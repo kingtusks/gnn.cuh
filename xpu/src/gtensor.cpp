@@ -52,7 +52,33 @@ namespace gnn
                 es[idx] = rand_float(seed, i2) * (high - low) + low;
             });
         }
-    }
+
+        void pad(float* es, float* src_es,
+                KernelTensorInfo kti, KernelTensorInfo src_kti,
+                size_t count, unsigned int p_size, float p_num)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, d_idx {}, src_idx {};
+                bool inside {true};
+
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    unsigned int c {(unsigned int) (i % kti.shape_[j])};
+                    i /= kti.shape_[j];
+
+                    d_idx += (size_t) c * kti.strides_[j];
+
+                    unsigned int p_append {j < 2 ? p_size : 0};
+                    if (c < p_append || c >= p_append + src_kti.shape_[j])
+                        inside = false;
+                    else
+                        src_idx += (size_t) (c - p_append) * src_kti.strides_[j];
+                }
+
+                es[d_idx] = inside ? src_es[src_idx] : p_num;
+            });
+        }
+    } //namespace kernels
 
     //constructors + ro5
     Tensor::~Tensor()
@@ -239,6 +265,16 @@ namespace gnn
     {
         std::uint64_t seed {++tensor_rand_seed};
         kernels::rand(es_, kernel_info(), count_, seed, low, high);
+        return *this;
+    }
+
+    Tensor& Tensor::pad(const Tensor& src, float p_num, unsigned int p_size)
+    {
+        GNN_ASSERT(dims_ == src.dims_ && dims_ >= 2);
+        for (size_t j {}; j < dims_; ++j)
+            GNN_ASSERT(shape_[j] == src.shape_[j] + (j < 2 ? 2 * p_size : 0));
+
+        kernels::pad(es_, src.es_, kernel_info(), src.kernel_info(), count_, p_size, p_num);
         return *this;
     }
 
