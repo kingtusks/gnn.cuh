@@ -428,6 +428,13 @@ namespace gnn
         return *this;
     }
 
+    Tensor Tensor::operator+(const Tensor& other) const
+    {
+        Tensor o(*this);
+        o += other;
+        return o;
+    }
+
     KernelTensorInfo Tensor::kernel_info() const
     {
         KernelTensorInfo kti {};
