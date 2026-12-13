@@ -480,8 +480,8 @@ namespace gnn
         same_structure(m1);
         same_structure(m2);
 
-        float c1 {1.0f - std::pow(b1, (float) t)};
-        float c2 {1.0f - std::pow(b2, (float) t)};
+        float c1 {1.0f - sycl::pow(b1, (float) t)};
+        float c2 {1.0f - sycl::pow(b2, (float) t)};
 
         kernels::adam(es_, g.es_, m1.es_, m2.es_, kernel_info(),
                 count_, b1, b2, c1, c2, rate, eps, wd);

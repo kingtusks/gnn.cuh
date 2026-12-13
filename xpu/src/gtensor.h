@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstddef>
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
