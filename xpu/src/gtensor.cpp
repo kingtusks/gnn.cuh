@@ -1,4 +1,5 @@
 #include "gtensor.h"
+#include <oneapi/mkl.hpp>
 
 namespace gnn
 {
@@ -270,6 +271,66 @@ namespace gnn
                     o_idx += c * other_kti.strides_[j];
                 }
                 es[d_idx] += other_es[o_idx];
+            });
+        }
+
+        //32^2 = 1024 = max threads
+        constexpr unsigned int TILE {32};
+
+        void dot_naive(float* c_es, const float* a_es, const float* b_es,
+                unsigned int m, unsigned int n, unsigned int k,
+                unsigned int ci, unsigned int cj,
+                unsigned int ai, unsigned int ak,
+                unsigned int bj, unsigned int bk)
+        {
+            size_t gx {(m + TILE - 1) / TILE * TILE};
+            size_t gy {(n + TILE - 1) / TILE * TILE};
+
+            q.submit([&](sycl::handler& h) {
+                sycl::local_accessor<float, 1> As{sycl::range<1>(TILE * TILE), h};
+                sycl::local_accessor<float, 1> Bs{sycl::range<1>(TILE * TILE), h};
+
+                h.parallel_for(
+                    sycl::nd_range<2>(
+                        sycl::range<2>(gx, gy),
+                        sycl::range<2>(TILE, TILE)
+                    ),
+                    [=](sycl::nd_item<2> item) {
+                        size_t i {item.get_global_id(0)};
+                        size_t j {item.get_global_id(1)};
+
+                        size_t tx {item.get_local_id(0)};
+                        size_t ty {item.get_local_id(1)};
+
+                        float res {};
+
+                        for (unsigned int t {}; t < k; t += TILE)
+                        {
+                            size_t ka {t + ty};
+                            size_t kb {t + tx};
+
+                            As[ty * TILE + tx] =
+                                (i < m && ka < k)
+                                ? a_es[i * ai + ka * ak]
+                                : 0.0f;
+
+                            Bs[ty * TILE + tx] =
+                                (kb < k && j < n)
+                                ? b_es[kb * bk + j * bj]
+                                : 0.0f;
+
+                            sycl::group_barrier(item.get_group());
+
+                            for (unsigned int u {}; u < TILE; ++u)
+                                res += As[u * TILE + tx] * Bs[ty * TILE + u];
+
+                            sycl::group_barrier(item.get_group());
+                        }
+
+                        if (i < m && j < n)
+                            c_es[i * ci + j * cj] = res;
+                    }
+                );
             });
         }
 
@@ -671,6 +732,51 @@ namespace gnn
         Tensor o(*this);
         o += other;
         return o;
+    }
+
+    Tensor& Tensor::dot(const Tensor& a, const Tensor& b, bool aT, bool bT, bool naive)
+    {
+        GNN_ASSERT(dims_ == 2 && a.dims_ == 2 && b.dims_ == 2);
+
+        unsigned int m {aT ? a.shape_[1] : a.shape_[0]};
+        unsigned int k {aT ? a.shape_[0] : a.shape_[1]};
+        unsigned int n {bT ? b.shape_[0] : b.shape_[1]};
+
+        GNN_ASSERT(k == (bT ? b.shape_[1] : b.shape_[0]));
+        GNN_ASSERT(shape_[0] == m && shape_[1] == n);
+        GNN_ASSERT(es_ != a.es_ && es_ != b.es_);
+
+        if (!naive)
+        {
+            GNN_ASSERT(strides_[0] == 1 && a.strides_[0] == 1 && b.strides_[0] == 1);
+
+            float alpha {1.0f};
+            float beta {0.0f};
+
+            oneapi::mkl::blas::column_major::gemm(
+                q,
+                aT ? oneapi::mkl::transpose::trans : oneapi::mkl::transpose::nontrans,
+                bT ? oneapi::mkl::transpose::trans : oneapi::mkl::transpose::nontrans,
+                m, n, k,
+                alpha,
+                a.es_, a.strides_[1],
+                b.es_, b.strides_[1],
+                beta,
+                es_, strides_[1]
+            );
+
+            return *this;
+        }
+
+        unsigned int ai {aT ? a.strides_[1] : a.strides_[0]};
+        unsigned int ak {aT ? a.strides_[0] : a.strides_[1]};
+        unsigned int bj {bT ? b.strides_[0] : b.strides_[1]};
+        unsigned int bk {bT ? b.strides_[1] : b.strides_[0]};
+
+        kernels::dot_naive(es_, a.es_, b.es_, m, n, k,
+                strides_[0], strides_[1], ai, ak, bj, bk);
+
+        return *this;
     }
 
     Tensor& Tensor::sig()
