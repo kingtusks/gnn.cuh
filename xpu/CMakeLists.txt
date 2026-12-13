@@ -12,8 +12,8 @@ add_executable(gnn
     src/gnn.cpp
     src/gnn.h
     src/main.cpp
-    src/tests/tests.cu
-    src/tests/tests.cuh
+    src/tests/tests.cpp
+    src/tests/tests.h
     ../datasets/mnist/mnist.cpp
     ../datasets/mnist/mnist.h
     ../datasets/cifar_x/cifar_x.cpp
