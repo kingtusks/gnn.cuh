@@ -218,7 +218,7 @@ namespace gnn
             float fan_in {l.type_ == LayerType::Dense ? (float) l.w_.shape_[1] :
                 (float) (l.w_.count_ / l.w_.shape_[3])};
 
-            float lim {std::sqrt(6.0f / fan_in)};
+            float lim {sycl::sqrt(6.0f / fan_in)};
             l.w_.rand(-lim, lim);
             l.b_.fill(0.0f);
         }
