@@ -127,6 +127,32 @@ namespace gnn
                 es[idx] -= rate * ((a / c1) / (sycl::sqrt(b / c2) + eps) + wd * es[idx]);
             });
         }
+
+        void sum_bias(float* es, const float* other_es,
+                KernelTensorInfo kti, KernelTensorInfo other_kti, size_t count)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]};
+                size_t c {i % kti.shape_[0]};
+                size_t r {i / kti.shape_[0]};
+
+                es[c * kti.strides_[0] + r * kti.strides_[1]] += other_es[c * other_kti.strides_[0]];
+            });
+        }
+
+        void sum_collapse(float* es, const float* other_es,
+                KernelTensorInfo kti, KernelTensorInfo other_kti)
+        {
+            q.parallel_for(sycl::range<1>(other_kti.shape_[0]), [=](sycl::id<1> id) {
+                size_t i {id[0]};
+
+                float s {};
+                for (size_t j {}; j < other_kti.shape_[1]; ++j)
+                    s += other_es[i * other_kti.strides_[0] + j * other_kti.strides_[1]];
+
+                es[i * kti.strides_[0]] = s;
+            });
+        }
     } //namespace kernels
 
     //constructors + ro5
@@ -355,6 +381,24 @@ namespace gnn
 
         kernels::adam(es_, g.es_, m1.es_, m2.es_, kernel_info(),
                 count_, b1, b2, c1, c2, rate, eps, wd);
+        return *this;
+    }
+
+    Tensor& Tensor::sum_bias(const Tensor& other)
+    {
+        GNN_ASSERT(dims_ == 2 && other.dims_ == 2);
+        GNN_ASSERT(other.shape_[0] == shape_[0] && other.shape_[1] == 1);
+
+        kernels::sum_bias(es_, other.es_, kernel_info(), other.kernel_info(), count_);
+        return *this;
+    }
+
+    Tensor& Tensor::sum_collapse(const Tensor& other)
+    {
+        GNN_ASSERT(dims_ == 2 && other.dims_ == 2);
+        GNN_ASSERT(other.shape_[0] == shape_[0] && shape_[1] == 1);
+
+        kernels::sum_collapse(es_, other.es_, kernel_info(), other.kernel_info());
         return *this;
     }
 
