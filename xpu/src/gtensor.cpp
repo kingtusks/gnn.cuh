@@ -60,7 +60,6 @@ namespace gnn
         if (owns_ && es_) sycl::free(es_, q);
     }
 
-    // TODO: switch once we port stride
     Tensor::Tensor(const Tensor& other) :
         dims_(other.dims_), count_(other.count_), es_(nullptr)
     {
@@ -75,7 +74,7 @@ namespace gnn
 
         es_ = sycl::malloc_device<float>(count_, q);
         GNN_ASSERT(es_);
-        q.memcpy(es_, other.es_, count_ * sizeof(float)).wait();
+        copy_from(other);
     }
 
     Tensor::Tensor(Tensor&& other) noexcept :
