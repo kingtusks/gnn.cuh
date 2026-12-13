@@ -78,6 +78,55 @@ namespace gnn
                 es[d_idx] = inside ? src_es[src_idx] : p_num;
             });
         }
+
+        void sgd(float* es, float* g_es, KernelTensorInfo kti,
+                size_t count, float rate, float wd)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    idx += (i % kti.shape_[j]) * kti.strides_[j];
+                    i /= kti.shape_[j];
+                }
+                es[idx] -= rate * (g_es[idx] + wd * es[idx]);
+            });
+        }
+
+        void momentum(float* es, float* g_es, float* v_es,
+                KernelTensorInfo kti, size_t count, float rate, float wd)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    idx += (i % kti.shape_[j]) * kti.strides_[j];
+                    i /= kti.shape_[j];
+                }
+                float v {0.9f * v_es[idx] + g_es[idx] + wd * es[idx]};
+                v_es[idx] = v;
+                es[idx] -= rate * v;
+            });
+        }
+
+        void adam(float* es, float* g_es, float* m1_es, float* m2_es,
+                KernelTensorInfo kti, size_t count, float b1, float b2, float c1, float c2,
+                float rate, float eps, float wd)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    idx += (i % kti.shape_[j]) * kti.strides_[j];
+                    i /= kti.shape_[j];
+                }
+                float grad {g_es[idx]};
+                float a {b1 * m1_es[idx] + (1.0f - b1) * grad};
+                float b {b2 * m2_es[idx] + (1.0f - b2) * grad * grad};
+                m1_es[idx] = a; m2_es[idx] = b;
+                es[idx] -= rate * ((a / c1) / (sycl::sqrt(b / c2) + eps) + wd * es[idx]);
+            });
+        }
     } //namespace kernels
 
     //constructors + ro5
@@ -275,6 +324,37 @@ namespace gnn
             GNN_ASSERT(shape_[j] == src.shape_[j] + (j < 2 ? 2 * p_size : 0));
 
         kernels::pad(es_, src.es_, kernel_info(), src.kernel_info(), count_, p_size, p_num);
+        return *this;
+    }
+
+    Tensor& Tensor::sgd(const Tensor& g, float rate, float wd)
+    {
+        same_structure(g);
+        kernels::sgd(es_, g.es_, kernel_info(), count_, rate, wd);
+        return *this;
+    }
+
+    Tensor& Tensor::momentum(const Tensor& g, Tensor& v, float rate, float wd)
+    {
+        same_structure(g);
+        same_structure(v);
+        kernels::momentum(es_, g.es_, v.es_, kernel_info(), count_, rate, wd);
+        return *this;
+    }
+
+    Tensor& Tensor::adam(const Tensor& g, Tensor& m1, Tensor& m2, size_t t,
+            float b1, float b2, float rate, float eps, float wd)
+    {
+        GNN_ASSERT(t > 0);
+        same_structure(g);
+        same_structure(m1);
+        same_structure(m2);
+
+        float c1 {1.0f - std::pow(b1, (float) t)};
+        float c2 {1.0f - std::pow(b2, (float) t)};
+
+        kernels::adam(es_, g.es_, m1.es_, m2.es_, kernel_info(),
+                count_, b1, b2, c1, c2, rate, eps, wd);
         return *this;
     }
 
