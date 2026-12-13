@@ -408,7 +408,7 @@ namespace gnn
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            layers_[i].w_.adam(g.layers_[i].w_, m1.layers_[i].w_, m2.layers_[i].w_, t, 0.9f, 0.999f, rate, wd_);
+            layers_[i].w_.adam(g.layers_[i].w_, m1.layers_[i].w_, m2.layers_[i].w_, t, 0.9f, 0.999f, rate, 1e-8f, wd_);
             layers_[i].b_.adam(g.layers_[i].b_, m1.layers_[i].b_, m2.layers_[i].b_, t, 0.9f, 0.999f, rate);
         }
     }
