@@ -157,8 +157,12 @@ namespace tests
             gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(classes)}, batch);
 
         nn.flip_ = true;
+        nn.shift_ = 4;
+        nn.wd_ = 1e-2f;
         nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
         nn.flip_ = false;
+        nn.shift_ = 0;
+
         nn.nn_test(vi, vo);
     }
 }
