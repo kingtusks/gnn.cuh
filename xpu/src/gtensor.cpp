@@ -169,6 +169,71 @@ namespace gnn
                 es[d_idx] += other_es[o_idx];
             });
         }
+
+        void sig(float* es, KernelTensorInfo kti, size_t count)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    idx += (i % kti.shape_[j]) * kti.strides_[j];
+                    i /= kti.shape_[j];
+                }
+                es[idx] = 1.f / (1.f + sycl::exp(-es[idx]));
+            });
+        }
+
+        void tanh(float* es, KernelTensorInfo kti, size_t count)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    idx += (i % kti.shape_[j]) * kti.strides_[j];
+                    i /= kti.shape_[j];
+                }
+                es[idx] = sycl::tanh(es[idx]);
+            });
+        }
+
+        void relu(float* es, KernelTensorInfo kti, size_t count)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    idx += (i % kti.shape_[j]) * kti.strides_[j];
+                    i /= kti.shape_[j];
+                }
+                es[idx] = sycl::fmax(es[idx], 0.f);
+            });
+        }
+
+        void leaky_relu(float* es, KernelTensorInfo kti, size_t count, float slope)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    idx += (i % kti.shape_[j]) * kti.strides_[j];
+                    i /= kti.shape_[j];
+                }
+                es[idx] = sycl::fmax(es[idx], slope * es[idx]);
+            });
+        }
+
+        void elu(float* es, KernelTensorInfo kti, size_t count, float alpha)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    idx += (i % kti.shape_[j]) * kti.strides_[j];
+                    i /= kti.shape_[j];
+                }
+                es[idx] = es[idx] > 0.f ? es[idx] : alpha * (sycl::exp(es[idx]) - 1.f);
+            });
+        }
     } //namespace kernels
 
     //constructors + ro5
@@ -433,6 +498,36 @@ namespace gnn
         Tensor o(*this);
         o += other;
         return o;
+    }
+
+    Tensor& Tensor::sig()
+    {
+        kernels::sig(es_, kernel_info(), count_);
+        return *this;
+    }
+
+    Tensor& Tensor::tanh()
+    {
+        kernels::tanh(es_, kernel_info(), count_);
+        return *this;
+    }
+
+    Tensor& Tensor::relu()
+    {
+        kernels::relu(es_, kernel_info(), count_);
+        return *this;
+    }
+
+    Tensor& Tensor::leaky_relu(float slope)
+    {
+        kernels::leaky_relu(es_, kernel_info(), count_, slope);
+        return *this;
+    }
+
+    Tensor& Tensor::elu(float alpha)
+    {
+        kernels::elu(es_, kernel_info(), count_, alpha);
+        return *this;
     }
 
     KernelTensorInfo Tensor::kernel_info() const

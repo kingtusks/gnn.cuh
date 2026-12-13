@@ -85,6 +85,11 @@ namespace gnn
         Tensor& sum(const Tensor& other);
         Tensor& operator+=(const Tensor& other) { return sum(other); }
         Tensor operator+(const Tensor& other) const;
+        Tensor& sig();
+        Tensor& tanh();
+        Tensor& relu();
+        Tensor& leaky_relu(float slope = 1e-2f);
+        Tensor& elu(float alpha = 1.0f);
         KernelTensorInfo kernel_info() const;
         void info(const char* name) const;
         void print(const char* name) const;
