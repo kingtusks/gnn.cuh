@@ -545,6 +545,96 @@ namespace gnn
                 });
             });
         }
+
+        void max_pool_grad(float* gin_es, const float* src_es, const float* d_es,
+                KernelTensorInfo kti, KernelTensorInfo src_kti, KernelTensorInfo d_kti,
+                size_t count, size_t fx, size_t fy, size_t sx, size_t sy)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]};
+
+                size_t d_idx {}, s_base {}, g_base {};
+                for (size_t j {}; j < d_kti.dims_; ++j)
+                {
+                    size_t c {i % d_kti.shape_[j]};
+                    i /= d_kti.shape_[j];
+                    d_idx += c * d_kti.strides_[j];
+                    size_t step {j == 0 ? sx : (j == 1 ? sy : 1)};
+                    s_base += c * step * src_kti.strides_[j];
+                    g_base += c * step * kti.strides_[j];
+                }
+
+                size_t bx {}, by {};
+                float best {src_es[s_base]};
+                for (size_t wy {}; wy < fy; ++wy)
+                    for (size_t wx {}; wx < fx; ++wx)
+                    {
+                        float v {src_es[s_base + wy * src_kti.strides_[1] + wx * src_kti.strides_[0]]};
+                        if (v > best) { best = v; bx = wx; by = wy; }
+                    }
+
+                atomic_add(&gin_es[g_base + by * kti.strides_[1] + bx * kti.strides_[0]], d_es[d_idx]);
+            });
+        }
+
+        void avg_pool_grad(float* gin_es, const float* d_es,
+                KernelTensorInfo kti, KernelTensorInfo d_kti, size_t count,
+                size_t fx, size_t fy, size_t sx, size_t sy)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]};
+
+                size_t x {}, y {}, gidx {}, extra {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    size_t c {i % kti.shape_[j]};
+                    i /= kti.shape_[j];
+                    gidx += c * kti.strides_[j];
+                    if (j == 0) x = c;
+                    else if (j == 1) y = c;
+                    else extra += c * d_kti.strides_[j];
+                }
+
+                float s {};
+                for (size_t ky {}; ky < fy; ++ky)
+                    for (size_t kx {}; kx < fx; ++kx)
+                    {
+                        if (x < kx || y < ky) continue;
+                        size_t tx {x - kx}, ty {y - ky};
+                        if (tx % sx != 0 || ty % sy != 0) continue;
+
+                        size_t ox {tx / sx}, oy {ty / sy};
+                        if (ox >= d_kti.shape_[0] || oy >= d_kti.shape_[1]) continue;
+
+                        s += d_es[ox * d_kti.strides_[0] + oy * d_kti.strides_[1] + extra];
+                    }
+
+                gin_es[gidx] = s / (float) (fx * fy);
+            });
+        }
+
+        void flip_h(float* es, KernelTensorInfo kti, size_t count, std::uint64_t seed)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]};
+
+                size_t w {kti.shape_[0]};
+                size_t x {i % (w / 2)}; i /= (w / 2);
+                size_t y {i % kti.shape_[1]}; i /= kti.shape_[1];
+                size_t c {i % kti.shape_[2]};
+                size_t n {i / kti.shape_[2]};
+
+                if (rand_float(seed, n) < 0.5f) return;
+
+                size_t base {y * kti.strides_[1] + c * kti.strides_[2] + n * kti.strides_[3]};
+                size_t l {base + x * kti.strides_[0]};
+                size_t r {base + (w - 1 - x) * kti.strides_[0]};
+
+                float t {es[l]};
+                es[l] = es[r];
+                es[r] = t;
+            });
+        }
     } //namespace kernels
 
     //constructors + ro5
