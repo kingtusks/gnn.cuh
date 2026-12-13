@@ -108,7 +108,7 @@ namespace tests
             gnn::max_pool_layer(2, 2),
             gnn::pad_layer(1), gnn::conv_layer(128, 3, 3), gnn::pad_layer(1), gnn::conv_layer(128, 3, 3),
             gnn::max_pool_layer(2, 2),
-            gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(10)}, batch);
+            gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(classes)}, batch);
 
         nn.flip_ = true;
         nn.shift_ = 4;
@@ -154,7 +154,7 @@ namespace tests
             gnn::max_pool_layer(2, 2),
             gnn::pad_layer(1), gnn::conv_layer(128, 3, 3), gnn::pad_layer(1), gnn::conv_layer(128, 3, 3),
             gnn::max_pool_layer(2, 2),
-            gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(10)}, batch);
+            gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(classes)}, batch);
 
         nn.flip_ = true;
         nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
