@@ -234,6 +234,29 @@ namespace gnn
                 es[idx] = es[idx] > 0.f ? es[idx] : alpha * (sycl::exp(es[idx]) - 1.f);
             });
         }
+
+        void softmax(float* es, KernelTensorInfo kti)
+        {
+            q.parallel_for(sycl::range<1>(kti.shape_[1]), [=](sycl::id<1> id) {
+                float* col {es + id[0] * kti.strides_[1]};
+                size_t n {kti.shape_[0]};
+                size_t st {kti.strides_[0]};
+
+                float mx {col[0]};
+                for (size_t j {1}; j < n; ++j)
+                    mx = sycl::fmax(mx, col[j * st]);
+
+                float sum {};
+                for (size_t j {}; j < n; ++j)
+                {
+                    col[j * st] = sycl::exp(col[j * st] - mx);
+                    sum += col[j * st];
+                }
+
+                for (size_t j {}; j < n; ++j)
+                    col[j * st] /= sum;
+            });
+        }
     } //namespace kernels
 
     //constructors + ro5
@@ -527,6 +550,13 @@ namespace gnn
     Tensor& Tensor::elu(float alpha)
     {
         kernels::elu(es_, kernel_info(), count_, alpha);
+        return *this;
+    }
+
+    Tensor& Tensor::softmax()
+    {
+        GNN_ASSERT(dims_ == 2);
+        kernels::softmax(es_, kernel_info());
         return *this;
     }
 
