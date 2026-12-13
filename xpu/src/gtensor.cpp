@@ -167,6 +167,70 @@ namespace gnn
             });
         }
 
+        inline void group_pool(size_t i, const KernelTensorInfo& kti,
+                const KernelTensorInfo& src_kti, size_t sx, size_t sy,
+                size_t& d_idx, size_t& sbase)
+        {
+            d_idx = 0;
+            sbase = 0;
+
+            for (size_t j {}; j < kti.dims_; ++j)
+            {
+                size_t c {i % kti.shape_[j]};
+                i /= kti.shape_[j];
+
+                d_idx += c * kti.strides_[j];
+
+                size_t step {j == 0 ? sx : (j == 1 ? sy : 1)};
+                sbase += c * step * src_kti.strides_[j];
+            }
+        }
+
+        void max_pool(float* es, const float* src_es,
+                KernelTensorInfo kti, KernelTensorInfo src_kti, size_t count,
+                size_t fx, size_t fy, size_t sx, size_t sy)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]};
+                size_t d_idx, sbase;
+
+                group_pool(i, kti, src_kti, sx, sy, d_idx, sbase);
+
+                float b {src_es[sbase]};
+
+                for (size_t y {}; y < fy; ++y)
+                    for (size_t x {}; x < fx; ++x)
+                        b = sycl::fmax(b,
+                            src_es[sbase +
+                                y * src_kti.strides_[1] +
+                                x * src_kti.strides_[0]]);
+
+                es[d_idx] = b;
+            });
+        }
+
+        void avg_pool(float* es, const float* src_es,
+                KernelTensorInfo kti, KernelTensorInfo src_kti, size_t count,
+                size_t fx, size_t fy, size_t sx, size_t sy)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]};
+                size_t d_idx, sbase;
+
+                group_pool(i, kti, src_kti, sx, sy, d_idx, sbase);
+
+                float s {};
+
+                for (size_t y {}; y < fy; ++y)
+                    for (size_t x {}; x < fx; ++x)
+                        s += src_es[sbase +
+                            y * src_kti.strides_[1] +
+                            x * src_kti.strides_[0]];
+
+                es[d_idx] = s / (float) (fx * fy);
+            });
+        }
+
         void sum_bias(float* es, const float* other_es,
                 KernelTensorInfo kti, KernelTensorInfo other_kti, size_t count)
         {
@@ -537,6 +601,40 @@ namespace gnn
 
         kernels::adam(es_, g.es_, m1.es_, m2.es_, kernel_info(),
                 count_, b1, b2, c1, c2, rate, eps, wd);
+        return *this;
+    }
+
+    Tensor& Tensor::max_pool(const Tensor& src, size_t fx, size_t fy, size_t sx, size_t sy)
+    {
+        GNN_ASSERT(dims_ == src.dims_ && dims_ >= 2);
+        GNN_ASSERT(sx > 0 && sy > 0 && fx > 0 && fy > 0);
+        GNN_ASSERT(src.shape_[0] >= fx && src.shape_[1] >= fy);
+        GNN_ASSERT(shape_[0] == (src.shape_[0] - fx) / sx + 1);
+        GNN_ASSERT(shape_[1] == (src.shape_[1] - fy) / sy + 1);
+
+        for (size_t k {2}; k < dims_; ++k)
+            GNN_ASSERT(shape_[k] == src.shape_[k]);
+
+        kernels::max_pool(es_, src.es_, kernel_info(), src.kernel_info(),
+                count_, fx, fy, sx, sy);
+
+        return *this;
+    }
+
+    Tensor& Tensor::avg_pool(const Tensor& src, size_t fx, size_t fy, size_t sx, size_t sy)
+    {
+        GNN_ASSERT(dims_ == src.dims_ && dims_ >= 2);
+        GNN_ASSERT(sx > 0 && sy > 0 && fx > 0 && fy > 0);
+        GNN_ASSERT(src.shape_[0] >= fx && src.shape_[1] >= fy);
+        GNN_ASSERT(shape_[0] == (src.shape_[0] - fx) / sx + 1);
+        GNN_ASSERT(shape_[1] == (src.shape_[1] - fy) / sy + 1);
+
+        for (size_t k {2}; k < dims_; ++k)
+            GNN_ASSERT(shape_[k] == src.shape_[k]);
+
+        kernels::avg_pool(es_, src.es_, kernel_info(), src.kernel_info(),
+                count_, fx, fy, sx, sy);
+
         return *this;
     }
 

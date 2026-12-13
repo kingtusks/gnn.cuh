@@ -80,6 +80,8 @@ namespace gnn
         Tensor& momentum(const Tensor& g, Tensor& v, float rate, float wd = 0.0f);
         Tensor& adam(const Tensor& g, Tensor& m1, Tensor& m2, size_t t, float b1 = 0.9f,
                     float b2 = 0.999f, float rate = 1e-3f, float eps = 1e-8f, float wd = 0.0f);
+        Tensor& max_pool(const Tensor& src, size_t fx, size_t fy, size_t sx, size_t sy);
+        Tensor& avg_pool(const Tensor& src, size_t fx, size_t fy, size_t sx, size_t sy);
         Tensor& sum_bias(const Tensor& other);
         Tensor& sum_collapse(const Tensor& other);
         Tensor& sum(const Tensor& other);
