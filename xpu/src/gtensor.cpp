@@ -940,7 +940,118 @@ namespace gnn
         return *this;
     }
 
+    Tensor& Tensor::conv(const Tensor& in, const Tensor& w, const Tensor& b, unsigned int stride)
+    {
+        GNN_ASSERT(dims_ == 4 && in.dims_ == 4 && w.dims_ == 4);
+        GNN_ASSERT(w.shape_[2] == in.shape_[2] && shape_[2] == w.shape_[3]);
+        GNN_ASSERT(shape_[3] == in.shape_[3]);
+        GNN_ASSERT(in.is_contiguous() && is_contiguous() && w.is_contiguous());
 
+        unsigned KX {w.shape_[0]}, KY {w.shape_[1]}, CI {w.shape_[2]}, CO {w.shape_[3]};
+        unsigned K {KX * KY * CI}, OW {shape_[0]}, OH {shape_[1]};
+        unsigned P {OW * OH * shape_[3]};
+
+        float* col {scratch(0, (size_t) K * P)};
+        float* tmp {scratch(1, (size_t) P * CO)};
+
+        kernels::im2col(in.es_, col, KX, KY, CI, in.shape_[0], in.shape_[1], OW, OH, stride, K * P);
+
+        oneapi::mkl::blas::column_major::gemm(q,
+                oneapi::mkl::transpose::trans, oneapi::mkl::transpose::nontrans,
+                (std::int64_t) P, (std::int64_t) CO, (std::int64_t) K,
+                1.0f, col, (std::int64_t) K, w.es_, (std::int64_t) K,
+                0.0f, tmp, (std::int64_t) P);
+
+        kernels::conv_unpermute_bias(tmp, b.es_, es_, OW * OH, CO, P);
+        return *this;
+    }
+
+    Tensor& Tensor::conv_grad_b(const Tensor& delta)
+    {
+        GNN_ASSERT(delta.dims_ == 4 && shape_[0] == delta.shape_[2]);
+
+        fill(0.0f);
+        kernels::conv_grad_b(es_, delta.es_, kernel_info(), delta.kernel_info());
+        return *this;
+    }
+
+    Tensor& Tensor::conv_grad_w(const Tensor& in, const Tensor& delta, unsigned int stride)
+    {
+        GNN_ASSERT(dims_ == 4 && in.is_contiguous() && delta.is_contiguous() && is_contiguous());
+
+        unsigned KX {shape_[0]}, KY {shape_[1]}, CI {shape_[2]}, CO {shape_[3]};
+        unsigned K {KX * KY * CI}, OW {delta.shape_[0]}, OH {delta.shape_[1]};
+        unsigned P {OW * OH * delta.shape_[3]};
+
+        float* col {scratch(0, (size_t) K * P)};
+        float* dperm {scratch(1, (size_t) P * CO)};
+
+        kernels::im2col(in.es_, col, KX, KY, CI, in.shape_[0], in.shape_[1], OW, OH, stride, K * P);
+        kernels::conv_permute(delta.es_, dperm, OW * OH, CO, P);
+
+        oneapi::mkl::blas::column_major::gemm(q,
+                oneapi::mkl::transpose::nontrans, oneapi::mkl::transpose::nontrans,
+                (std::int64_t) K, (std::int64_t) CO, (std::int64_t) P,
+                1.0f, col, (std::int64_t) K, dperm, (std::int64_t) P,
+                0.0f, es_, (std::int64_t) K);
+        return *this;
+    }
+
+    Tensor& Tensor::conv_grad_in(const Tensor& delta, const Tensor& w, unsigned int stride)
+    {
+        GNN_ASSERT(dims_ == 4 && delta.is_contiguous() && w.is_contiguous() && is_contiguous());
+
+        unsigned KX {w.shape_[0]}, KY {w.shape_[1]}, CI {w.shape_[2]}, CO {w.shape_[3]};
+        unsigned K {KX * KY * CI}, OW {delta.shape_[0]}, OH {delta.shape_[1]};
+        unsigned P {OW * OH * delta.shape_[3]};
+
+        float* dcol {scratch(0, (size_t) K * P)};
+        float* dperm {scratch(1, (size_t) P * CO)};
+
+        kernels::conv_permute(delta.es_, dperm, OW * OH, CO, P);
+
+        oneapi::mkl::blas::column_major::gemm(q,
+                oneapi::mkl::transpose::nontrans, oneapi::mkl::transpose::trans,
+                (std::int64_t) K, (std::int64_t) P, (std::int64_t) CO,
+                1.0f, w.es_, (std::int64_t) K, dperm, (std::int64_t) P,
+                0.0f, dcol, (std::int64_t) K);
+
+        fill(0.0f);
+        kernels::col2im(dcol, es_, KX, KY, CI, shape_[0], shape_[1], OW, OH, stride, K * P);
+        return *this;
+    }
+
+    Tensor& Tensor::max_pool_grad(const Tensor& src, const Tensor& delta,
+        size_t fx, size_t fy, size_t sx, size_t sy)
+    {
+        GNN_ASSERT(dims_ == src.dims_ && dims_ == delta.dims_ && dims_ >= 2);
+        for (size_t k {}; k < dims_; ++k)
+            GNN_ASSERT(shape_[k] == src.shape_[k]);
+
+        fill(0.0f);
+        kernels::max_pool_grad(es_, src.es_, delta.es_,
+                kernel_info(), src.kernel_info(), delta.kernel_info(),
+                delta.count_, fx, fy, sx, sy);
+        return *this;
+    }
+
+    Tensor& Tensor::avg_pool_grad(const Tensor& delta, size_t fx, size_t fy, size_t sx, size_t sy)
+    {
+        GNN_ASSERT(dims_ == delta.dims_ && dims_ >= 2);
+
+        kernels::avg_pool_grad(es_, delta.es_, kernel_info(), delta.kernel_info(),
+                count_, fx, fy, sx, sy);
+        return *this;
+    }
+
+    Tensor& Tensor::flip_h()
+    {
+        GNN_ASSERT(dims_ == 4 && shape_[0] >= 2);
+
+        size_t count {(size_t) (shape_[0] / 2) * shape_[1] * shape_[2] * shape_[3]};
+        kernels::flip_h(es_, kernel_info(), count, ++tensor_rand_seed);
+        return *this;
+    }
 
     KernelTensorInfo Tensor::kernel_info() const
     {
