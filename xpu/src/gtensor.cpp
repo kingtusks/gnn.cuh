@@ -153,6 +153,22 @@ namespace gnn
                 es[i * kti.strides_[0]] = s;
             });
         }
+
+        void sum(float* es, const float* other_es,
+                KernelTensorInfo kti, KernelTensorInfo other_kti, size_t count)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, d_idx {}, o_idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    size_t c {i % kti.shape_[j]};
+                    i /= kti.shape_[j];
+                    d_idx += c * kti.strides_[j];
+                    o_idx += c * other_kti.strides_[j];
+                }
+                es[d_idx] += other_es[o_idx];
+            });
+        }
     } //namespace kernels
 
     //constructors + ro5
@@ -399,6 +415,16 @@ namespace gnn
         GNN_ASSERT(other.shape_[0] == shape_[0] && shape_[1] == 1);
 
         kernels::sum_collapse(es_, other.es_, kernel_info(), other.kernel_info());
+        return *this;
+    }
+
+    Tensor& Tensor::sum(const Tensor& other)
+    {
+        GNN_ASSERT(dims_ == other.dims_);
+        for (size_t i {}; i < dims_; ++i)
+            GNN_ASSERT(shape_[i] == other.shape_[i]);
+
+        kernels::sum(es_, other.es_, kernel_info(), other.kernel_info(), count_);
         return *this;
     }
 

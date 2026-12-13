@@ -82,6 +82,7 @@ namespace gnn
                     float b2 = 0.999f, float rate = 1e-3f, float eps = 1e-8f, float wd = 0.0f);
         Tensor& sum_bias(const Tensor& other);
         Tensor& sum_collapse(const Tensor& other);
+        Tensor& sum(const Tensor& other);
         KernelTensorInfo kernel_info() const;
         void info(const char* name) const;
         void print(const char* name) const;
