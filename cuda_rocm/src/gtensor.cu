@@ -681,6 +681,24 @@ namespace gnn
             gin_es[gidx] = s / (float) (fx * fy);
         }
 
+        __global__ void dropout(float* es, const float* src_es,
+                KernelTensorInfo kti, KernelTensorInfo src_kti,
+                size_t count, float p, std::uint64_t seed)
+        {
+            size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
+            if (i >= count) return;
+
+            size_t li {i}, d_idx {}, s_idx {};
+            for (size_t j {}; j < kti.dims_; ++j)
+            {
+                size_t c {i % kti.shape_[j]};
+                i /= kti.shape_[j];
+                d_idx += c * kti.strides_[j];
+                s_idx += c * src_kti.strides_[j];
+            }
+            es[d_idx] = rand_float(seed, li) < p ? 0.0f : src_es[s_idx] / (1.0f - p);
+        }
+
         __global__ void flip_h(float* es, KernelTensorInfo kti, size_t count, std::uint64_t seed)
         {
             size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
@@ -1310,6 +1328,20 @@ namespace gnn
         unsigned int blocks {(unsigned int) ((count_ + threads - 1) / threads)};
         kernels::avg_pool_grad<<<blocks, threads>>>(es_, delta.es_,
                 kernel_info(), delta.kernel_info(), count_, fx, fy, sx, sy);
+        CUDA_CHECK(cudaGetLastError());
+        return *this;
+    }
+
+    Tensor& Tensor::dropout(const Tensor& src, float p, std::uint64_t seed)
+    {
+        GNN_ASSERT(dims_ == src.dims_ && p >= 0.0f && p < 1.0f);
+        for (size_t i {}; i < dims_; ++i)
+            GNN_ASSERT(shape_[i] == src.shape_[i]);
+
+        unsigned int threads {256};
+        unsigned int blocks {(unsigned int) ((count_ + threads - 1) / threads)};
+        kernels::dropout<<<blocks, threads>>>(es_, src.es_, kernel_info(), src.kernel_info(),
+                count_, p, seed);
         CUDA_CHECK(cudaGetLastError());
         return *this;
     }
