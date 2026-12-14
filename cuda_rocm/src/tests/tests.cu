@@ -101,7 +101,7 @@ namespace tests
         gnn::Tensor vo = test.slice(0, 3072, classes);
 
         const unsigned int batch {64};
-        const size_t epochs {60};
+        const size_t epochs {3};
 
         gnn::NN nn({32, 32, 3},
             {gnn::pad_layer(1), gnn::conv_layer(32, 3, 3, 1, false), gnn::batchnorm_layer(),
@@ -125,6 +125,9 @@ namespace tests
 
         nn.nn_test(vi, vo);
         nn.nn_save("cifar10_bn.gnn");
+        gnn::NN loaded {gnn::NN::nn_load("cifar10_bn.gnn")};
+        nn.nn_test(vi, vo);
+        loaded.nn_test(vi, vo);
     }
 
     void test_cifar_100()

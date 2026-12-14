@@ -496,7 +496,7 @@ namespace gnn
 
         for (size_t e {1}; e <= epochs; ++e)
         {
-            float r {e > epochs * 3 / 4 ? rate * 0.1f : rate};
+            float r {0.5f * rate * (1.0f + cosf(3.14159265f * (float) (e - 1) / (float) epochs))};
             for (unsigned int j {}; j + batch_ <= ti.shape_[1]; j += batch_)
             {
                 backprop(g, ti.slice(1, j, batch_), to.slice(1, j, batch_));
