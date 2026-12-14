@@ -231,13 +231,25 @@ namespace gnn
     void NN::nn_rand(float low, float high)
     {
         for (Layer& l : layers_)
-            if (l.has_params()) { l.w_.rand(low, high); l.b_.rand(low, high); }
+        {
+            if (l.has_params() && l.type_ != LayerType::BatchNorm)
+            {
+                l.w_.rand(low, high);
+                l.b_.rand(low, high);
+            }
+        }
     }
 
     void NN::nn_rand_he()
     {
         for (Layer& l : layers_)
         {
+            if (l.type_ == LayerType::BatchNorm)
+            {
+                l.w_.fill(1.0f); l.b_.fill(0.0f);
+                l.rm_.fill(0.0f); l.rv_.fill(1.0f);
+                continue;
+            }
             if (!l.has_params()) continue;
             float fan_in {l.type_ == LayerType::Dense ? (float) l.w_.shape_[1] :
                 (float) (l.w_.count_ / l.w_.shape_[3])};
