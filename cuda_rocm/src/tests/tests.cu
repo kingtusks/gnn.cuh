@@ -3,6 +3,8 @@
 
 #include <string>
 #include <vector>
+#include <cmath>
+#include <utility>
 #include "../../../datasets/mnist/mnist.h"
 #include "../../../datasets/cifar_x/cifar_x.h"
 
@@ -168,37 +170,67 @@ namespace tests
         nn.shift_ = 0;
     }
 
-    static float max_diff(const gnn::Tensor& a, const gnn::Tensor& b)
+    static void diff_stats(const char* name, const gnn::Tensor& fd, const gnn::Tensor& bp)
     {
-        std::vector<float> ha(a.count_), hb(b.count_);
-        CUDA_CHECK(cudaMemcpy(ha.data(), a.es_, a.count_ * sizeof(float), cudaMemcpyDeviceToHost));
-        CUDA_CHECK(cudaMemcpy(hb.data(), b.es_, b.count_ * sizeof(float), cudaMemcpyDeviceToHost));
-        float m {};
-        for (size_t i {}; i < ha.size(); ++i) m = fmaxf(m, fabsf(ha[i] - hb[i]));
-        return m;
+        std::vector<float> a(fd.count_), b(bp.count_);
+        CUDA_CHECK(cudaMemcpy(a.data(), fd.es_, fd.count_ * sizeof(float), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(b.data(), bp.es_, bp.count_ * sizeof(float), cudaMemcpyDeviceToHost));
+
+        float mx {}, sum {}, scale {};
+        for (size_t i {}; i < a.size(); ++i)
+        {
+            float d {fabsf(a[i] - b[i])};
+            mx = fmaxf(mx, d);
+            sum += d;
+            scale += fabsf(b[i]);
+        }
+        float n {(float) a.size()};
+        printf("  %-8s max %.3g   mean %.3g   mean |grad| %.3g\n", name, mx, sum / n, scale / n);
     }
 
-    void test_grad_bn()
+    static void grad_check(const char* title, std::vector<gnn::Layer> layers, float eps, std::uint64_t seed)
     {
         const unsigned int B {4};
+        gnn::set_seed(seed);
+
         gnn::Tensor ti({64, B});
         ti.rand(0.0f, 1.0f);
         float lbl[] {1,0,0, 0,1,0, 0,0,1, 1,0,0};
         gnn::Tensor to({3, B}, lbl);
 
-        gnn::NN nn({8, 8, 1},
-            {gnn::conv_layer(2, 3, 3, 1, false), gnn::batchnorm_layer(),
-            gnn::max_pool_layer(2, 2), gnn::flatten_layer(), gnn::dense_layer(3)}, B);
+        gnn::NN nn({8, 8, 1}, std::move(layers), B);
         nn.nn_rand_he();
 
         gnn::NN g1 {nn}, g2 {nn};
-        nn.finite_diff(g1, ti, to, 1e-2f);
+        nn.finite_diff(g1, ti, to, eps);
         nn.backprop(g2, ti, to);
 
+        printf("%s  (eps %g, seed %llu)\n", title, eps, (unsigned long long) seed);
         for (size_t i {}; i < nn.count_; ++i)
-            if (nn.layers_[i].has_params())
-                printf("layer %zu  w diff: %g  b diff: %g\n", i,
-                    max_diff(g1.layers_[i].w_, g2.layers_[i].w_),
-                    max_diff(g1.layers_[i].b_, g2.layers_[i].b_));
+        {
+            if (!nn.layers_[i].has_params()) continue;
+            printf(" layer %zu\n", i);
+            diff_stats("w", g1.layers_[i].w_, g2.layers_[i].w_);
+            diff_stats("b", g1.layers_[i].b_, g2.layers_[i].b_);
+        }
+    }
+
+    void test_grad_bn()
+    {
+        auto with_bn = [] {
+            return std::vector<gnn::Layer> {
+                gnn::conv_layer(2, 3, 3, 1, false), gnn::batchnorm_layer(),
+                gnn::max_pool_layer(2, 2), gnn::flatten_layer(), gnn::dense_layer(3)};
+        };
+        auto no_bn = [] {
+            return std::vector<gnn::Layer> {
+                gnn::conv_layer(2, 3, 3), gnn::max_pool_layer(2, 2),
+                gnn::flatten_layer(), gnn::dense_layer(3)};
+        };
+
+        grad_check("batchnorm", with_bn(), 1e-2f, 1);
+        grad_check("batchnorm", with_bn(), 1e-3f, 1);
+        grad_check("batchnorm", with_bn(), 1e-2f, 2);
+        grad_check("control (no batchnorm)", no_bn(), 1e-2f, 1);
     }
 }
