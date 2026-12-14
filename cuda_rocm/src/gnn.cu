@@ -312,6 +312,7 @@ namespace gnn
         GNN_ASSERT(to.shape_[0] == output().shape_[0]);
 
         dc_.fill(0.0f);
+        training_ = grad_check_;
         unsigned int threads {256};
         unsigned int blocks {(unsigned int) (output().count_ + threads - 1) / threads};
 
@@ -328,6 +329,7 @@ namespace gnn
             CUDA_CHECK(cudaGetLastError());
         }
         GNN_ASSERT(nb > 0);
+        training_ = false;
 
         float c;
         CUDA_CHECK(cudaMemcpy(&c, dc_.es_, sizeof(float), cudaMemcpyDeviceToHost));
