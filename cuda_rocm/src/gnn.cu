@@ -2,6 +2,9 @@
 
 namespace gnn
 {
+    constexpr float bn_eps {1e-5f};
+    constexpr float bn_mom {0.1f};
+
     namespace kernels
     {
         __global__ void cost(const float* o_es, const float* y_es, float* dc_es,
@@ -79,19 +82,21 @@ namespace gnn
         }
     } //namespace kernels
 
-    Layer dense_layer(unsigned int out)
+    Layer dense_layer(unsigned int out, bool activate)
     {
         Layer l;
         l.type_ = LayerType::Dense;
         l.out_ = out;
+        l.activate_ = activate;
         return l;
     }
 
-    Layer conv_layer(unsigned int out, unsigned int kx, unsigned int ky, unsigned int stride)
+    Layer conv_layer(unsigned int out, unsigned int kx, unsigned int ky, unsigned int stride, bool activate)
     {
         Layer l;
         l.type_ = LayerType::Conv;
         l.out_ = out; l.kx_ = kx; l.ky_ = ky; l.stride_ = stride;
+        l.activate_ = activate;
         return l;
     }
 
@@ -126,6 +131,22 @@ namespace gnn
         Layer l;
         l.type_ = LayerType::Pad;
         l.pad_ = p;
+        l.activate_ = false;
+        return l;
+    }
+
+    Layer batchnorm_layer()
+    {
+        Layer l;
+        l.type_ = LayerType::BatchNorm;
+        return l;
+    }
+
+    Layer dropout_layer(float p)
+    {
+        Layer l;
+        l.type_ = LayerType::Dropout;
+        l.p_ = p;
         l.activate_ = false;
         return l;
     }
