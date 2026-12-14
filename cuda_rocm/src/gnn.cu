@@ -290,6 +290,14 @@ namespace gnn
                     out.copy_from(in.reshape({out.shape_[0], batch_})); break;
                 case LayerType::Pad:
                     out.pad(in, 0.0f, l.pad_); break;
+                case LayerType::BatchNorm:
+                    if (training_) out.batchnorm_train(in, l.w_, l.b_, l.bm_, l.bv_, l.rm_, l.rv_, bn_mom, bn_eps);
+                    else out.batchnorm_eval(in, l.w_, l.b_, l.rm_, l.rv_, bn_eps);
+                    break;
+                case LayerType::Dropout:
+                    if (training_) { l.seed_ = ++tensor_rand_seed; out.dropout(in, l.p_, l.seed_); }
+                    else out.copy_from(in);
+                    break;
             }
 
             if (i + 1 == count_) out.softmax();
@@ -344,6 +352,7 @@ namespace gnn
 
     void NN::finite_diff(NN& g, const Tensor& ti, const Tensor& to, float eps)
     {
+        grad_check_ = true;
         float c {nn_cost(ti, to)};
         for (size_t i {}; i < count_; ++i)
         {
@@ -351,6 +360,7 @@ namespace gnn
             fdnudge(*this, layers_[i].w_, g.layers_[i].w_, ti, to, eps, c);
             fdnudge(*this, layers_[i].b_, g.layers_[i].b_, ti, to, eps, c);
         }
+        grad_check_ = false;
     }
 
     void NN::backprop(NN& g, const Tensor& ti, const Tensor& to)
@@ -365,7 +375,9 @@ namespace gnn
         }
         if (flip_) input().flip_h();
 
+        training_ = true;
         nn_forward();
+        training_ = false;
 
         unsigned int threads {256};
         Tensor& out {output()};
@@ -423,6 +435,14 @@ namespace gnn
                         g.a_[i - 1].copy_from(crop);
                     }
                     break;
+                case LayerType::BatchNorm:
+                    gl.w_.batchnorm_grad_params(gl.b_, a_[i - 1], g_ai, l.bm_, l.bv_, bn_eps);
+                    if (i > 1)
+                        g.a_[i - 1].batchnorm_grad_in(g_ai, a_[i - 1], l.w_, gl.w_, gl.b_, l.bm_, l.bv_, bn_eps);
+                    break;
+                case LayerType::Dropout:
+                    if (i > 1) g.a_[i - 1].dropout(g_ai, l.p_, l.seed_);
+                    break;
             }
         }
     }
@@ -432,7 +452,7 @@ namespace gnn
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            layers_[i].w_.sgd(g.layers_[i].w_, rate, wd_);
+            layers_[i].w_.sgd(g.layers_[i].w_, rate, wd_for(layers_[i]));
             layers_[i].b_.sgd(g.layers_[i].b_, rate);
         }
     }
@@ -442,7 +462,7 @@ namespace gnn
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            layers_[i].w_.momentum(g.layers_[i].w_, v.layers_[i].w_, rate, wd_);
+            layers_[i].w_.momentum(g.layers_[i].w_, v.layers_[i].w_, rate, wd_for(layers_[i]));
             layers_[i].b_.momentum(g.layers_[i].b_, v.layers_[i].b_, rate);
         }
     }
@@ -452,8 +472,10 @@ namespace gnn
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            layers_[i].w_.adam(g.layers_[i].w_, m1.layers_[i].w_, m2.layers_[i].w_, t, 0.9f, 0.999f, rate, 1e-8f, wd_);
-            layers_[i].b_.adam(g.layers_[i].b_, m1.layers_[i].b_, m2.layers_[i].b_, t, 0.9f, 0.999f, rate);
+            layers_[i].w_.adam(g.layers_[i].w_, m1.layers_[i].w_, m2.layers_[i].w_, t,
+                    0.9f, 0.999f, rate, 1e-8f, wd_for(layers_[i]));
+            layers_[i].b_.adam(g.layers_[i].b_, m1.layers_[i].b_, m2.layers_[i].b_, t,
+                    0.9f, 0.999f, rate);
         }
     }
 
