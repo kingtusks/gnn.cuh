@@ -699,6 +699,17 @@ namespace gnn
             es[d_idx] = rand_float(seed, li) < p ? 0.0f : src_es[s_idx] / (1.0f - p);
         }
 
+        __global__ void bn_apply(float* y, const float* x, const float* gamma, const float* beta,
+                const float* mean, const float* var, unsigned int C, unsigned int S,
+                size_t count, float eps)
+        {
+            size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
+            if (i >= count) return;
+
+            unsigned int c {(unsigned int) ((i / S) % C)};
+            y[i] = gamma[c] * (x[i] - mean[c]) * rsqrtf(var[c] + eps) + beta[c];
+        }
+
         __global__ void flip_h(float* es, KernelTensorInfo kti, size_t count, std::uint64_t seed)
         {
             size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
@@ -1344,6 +1355,29 @@ namespace gnn
                 count_, p, seed);
         CUDA_CHECK(cudaGetLastError());
         return *this;
+    }
+
+    static void bn_dims(const Tensor& t, unsigned int& C, unsigned int& S, unsigned int& N)
+    {
+        GNN_ASSERT((t.dims_ == 2 || t.dims_ == 4) && t.is_contiguous());
+        C = t.dims_ == 4 ? t.shape_[2] : t.shape_[0];
+        N = t.shape_[t.dims_ - 1];
+        S = (unsigned int) (t.count_ / ((size_t) C * N));
+    }
+
+    static void bn_apply(Tensor& out, const Tensor& in, const Tensor& gamma, const Tensor& beta,
+            const Tensor& mean, const Tensor& var, float eps)
+    {
+        unsigned int C, S, N;
+        bn_dims(in, C, S, N);
+        GNN_ASSERT(out.is_contiguous() && out.count_ == in.count_);
+        GNN_ASSERT(gamma.count_ == C && beta.count_ == C && mean.count_ == C && var.count_ == C);
+
+        unsigned int threads {256};
+        unsigned int blocks {(unsigned int) ((out.count_ + threads - 1) / threads)};
+        kernels::bn_apply<<<blocks, threads>>>(out.es_, in.es_, gamma.es_, beta.es_,
+                mean.es_, var.es_, C, S, out.count_, eps);
+        CUDA_CHECK(cudaGetLastError());
     }
 
     Tensor& Tensor::flip_h()
