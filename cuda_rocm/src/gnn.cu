@@ -152,7 +152,7 @@ namespace gnn
     }
 
     NN::NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch) :
-        count_(layers.size()), batch_(batch), layers_(std::move(layers))
+        count_(layers.size()), batch_(batch), in_shape_(in_shape), layers_(std::move(layers))
     {
         std::vector<unsigned int> cur {in_shape};
         cur.push_back(batch);
@@ -189,6 +189,17 @@ namespace gnn
                 case LayerType::Pad:
                     GNN_ASSERT(cur.size() == 4);
                     cur = {cur[0] + 2 * l.pad_, cur[1] + 2 * l.pad_, cur[2], batch};
+                    break;
+                case LayerType::BatchNorm:
+                {
+                    GNN_ASSERT(cur.size() == 2 || cur.size() == 4);
+                    unsigned int c {cur.size() == 4 ? cur[2] : cur[0]};
+                    l.w_ = Tensor({c, 1}); l.b_ = Tensor({c, 1});
+                    l.rm_ = Tensor({c, 1}); l.rv_ = Tensor({c, 1});
+                    l.bm_ = Tensor({c, 1}); l.bv_ = Tensor({c, 1});
+                    break;
+                }
+                case LayerType::Dropout:
                     break;
             }
             a_.push_back(Tensor(cur.data(), cur.size()));
