@@ -106,24 +106,25 @@ namespace tests
         gnn::NN nn({32, 32, 3},
             {gnn::pad_layer(1), gnn::conv_layer(32, 3, 3, 1, false), gnn::batchnorm_layer(),
             gnn::pad_layer(1), gnn::conv_layer(32, 3, 3, 1, false), gnn::batchnorm_layer(),
-            gnn::max_pool_layer(2, 2), gnn::dropout_layer(0.2f),
+            gnn::max_pool_layer(2, 2),
             gnn::pad_layer(1), gnn::conv_layer(64, 3, 3, 1, false), gnn::batchnorm_layer(),
             gnn::pad_layer(1), gnn::conv_layer(64, 3, 3, 1, false), gnn::batchnorm_layer(),
-            gnn::max_pool_layer(2, 2), gnn::dropout_layer(0.3f),
+            gnn::max_pool_layer(2, 2),
             gnn::pad_layer(1), gnn::conv_layer(128, 3, 3, 1, false), gnn::batchnorm_layer(),
             gnn::pad_layer(1), gnn::conv_layer(128, 3, 3, 1, false), gnn::batchnorm_layer(),
-            gnn::max_pool_layer(2, 2), gnn::dropout_layer(0.4f),
+            gnn::max_pool_layer(2, 2),
             gnn::flatten_layer(), gnn::dense_layer(256), gnn::dropout_layer(0.5f),
             gnn::dense_layer(classes)}, batch);
 
         nn.flip_ = true;
         nn.shift_ = 4;
         nn.wd_ = 1e-2f;
-        nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
+        nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam, &vi, &vo);
         nn.flip_ = false;
         nn.shift_ = 0;
 
         nn.nn_test(vi, vo);
+        nn.nn_save("cifar10_bn.gnn");
     }
 
     void test_cifar_100()
