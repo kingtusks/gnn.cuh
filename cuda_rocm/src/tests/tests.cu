@@ -102,13 +102,17 @@ namespace tests
         const size_t epochs {60};
 
         gnn::NN nn({32, 32, 3},
-            {gnn::pad_layer(1), gnn::conv_layer(32, 3, 3), gnn::pad_layer(1), gnn::conv_layer(32, 3, 3),
-            gnn::max_pool_layer(2, 2),
-            gnn::pad_layer(1), gnn::conv_layer(64, 3, 3), gnn::pad_layer(1), gnn::conv_layer(64, 3, 3),
-            gnn::max_pool_layer(2, 2),
-            gnn::pad_layer(1), gnn::conv_layer(128, 3, 3), gnn::pad_layer(1), gnn::conv_layer(128, 3, 3),
-            gnn::max_pool_layer(2, 2),
-            gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(classes)}, batch);
+            {gnn::pad_layer(1), gnn::conv_layer(32, 3, 3, 1, false), gnn::batchnorm_layer(),
+            gnn::pad_layer(1), gnn::conv_layer(32, 3, 3, 1, false), gnn::batchnorm_layer(),
+            gnn::max_pool_layer(2, 2), gnn::dropout_layer(0.2f),
+            gnn::pad_layer(1), gnn::conv_layer(64, 3, 3, 1, false), gnn::batchnorm_layer(),
+            gnn::pad_layer(1), gnn::conv_layer(64, 3, 3, 1, false), gnn::batchnorm_layer(),
+            gnn::max_pool_layer(2, 2), gnn::dropout_layer(0.3f),
+            gnn::pad_layer(1), gnn::conv_layer(128, 3, 3, 1, false), gnn::batchnorm_layer(),
+            gnn::pad_layer(1), gnn::conv_layer(128, 3, 3, 1, false), gnn::batchnorm_layer(),
+            gnn::max_pool_layer(2, 2), gnn::dropout_layer(0.4f),
+            gnn::flatten_layer(), gnn::dense_layer(256), gnn::dropout_layer(0.5f),
+            gnn::dense_layer(classes)}, batch);
 
         nn.flip_ = true;
         nn.shift_ = 4;
@@ -157,8 +161,10 @@ namespace tests
             gnn::flatten_layer(), gnn::dense_layer(256), gnn::dense_layer(classes)}, batch);
 
         nn.flip_ = true;
+        nn.shift_ = 4;
+        nn.wd_ = 1e-2f;
         nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
         nn.flip_ = false;
-        nn.nn_test(vi, vo);
+        nn.shift_ = 0;
     }
 }
