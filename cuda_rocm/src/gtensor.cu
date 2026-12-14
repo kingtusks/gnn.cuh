@@ -710,6 +710,49 @@ namespace gnn
             y[i] = gamma[c] * (x[i] - mean[c]) * rsqrtf(var[c] + eps) + beta[c];
         }
 
+        __device__ __forceinline__ float block_sum(float v, float* sd)
+        {
+            sd[threadIdx.x] = v;
+            __syncthreads();
+            for (unsigned int s {blockDim.x / 2}; s > 0; s >>= 1)
+            {
+                if (threadIdx.x < s) sd[threadIdx.x] += sd[threadIdx.x + s];
+                __syncthreads();
+            }
+            float r {sd[0]};
+            __syncthreads();
+            return r;
+        }
+
+        __global__ void bn_stats(const float* x, float* mean, float* var, float* rmean, float* rvar,
+                unsigned int C, unsigned int S, unsigned int N, float momentum)
+        {
+            __shared__ float sd[256];
+            unsigned int c {blockIdx.x};
+            unsigned int M {S * N};
+
+            float s {};
+            for (unsigned int m {threadIdx.x}; m < M; m += blockDim.x)
+                s += x[(m % S) + S * (c + C * (m / S))];
+            float mu {block_sum(s, sd) / (float) M};
+
+            float q {};
+            for (unsigned int m {threadIdx.x}; m < M; m += blockDim.x)
+            {
+                float d {x[(m % S) + S * (c + C * (m / S))] - mu};
+                q += d * d;
+            }
+            float v {block_sum(q, sd) / (float) M};
+
+            if (threadIdx.x == 0)
+            {
+                mean[c] = mu;
+                var[c] = v;
+                rmean[c] = (1.0f - momentum) * rmean[c] + momentum * mu;
+                rvar[c] = (1.0f - momentum) * rvar[c] + momentum * v;
+            }
+        }
+
         __global__ void flip_h(float* es, KernelTensorInfo kti, size_t count, std::uint64_t seed)
         {
             size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
@@ -1378,6 +1421,21 @@ namespace gnn
         kernels::bn_apply<<<blocks, threads>>>(out.es_, in.es_, gamma.es_, beta.es_,
                 mean.es_, var.es_, C, S, out.count_, eps);
         CUDA_CHECK(cudaGetLastError());
+    }
+
+    Tensor& Tensor::batchnorm_train(const Tensor& in, const Tensor& gamma, const Tensor& beta,
+            Tensor& mean, Tensor& var, Tensor& rmean, Tensor& rvar, float momentum, float eps)
+    {
+        unsigned int C, S, N;
+        bn_dims(in, C, S, N);
+        GNN_ASSERT(mean.count_ == C && var.count_ == C && rmean.count_ == C && rvar.count_ == C);
+
+        kernels::bn_stats<<<C, 256>>>(in.es_, mean.es_, var.es_, rmean.es_, rvar.es_,
+                C, S, N, momentum);
+        CUDA_CHECK(cudaGetLastError());
+
+        bn_apply(*this, in, gamma, beta, mean, var, eps);
+        return *this;
     }
 
     Tensor& Tensor::flip_h()

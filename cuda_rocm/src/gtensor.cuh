@@ -109,6 +109,10 @@ namespace gnn
         Tensor& max_pool_grad(const Tensor& src, const Tensor& delta, size_t fx, size_t fy, size_t sx, size_t sy);
         Tensor& avg_pool_grad(const Tensor& delta, size_t fx, size_t fy, size_t sx, size_t sy);
         Tensor& dropout(const Tensor& src, float p, std::uint64_t seed);
+        Tensor& batchnorm_train(const Tensor& in, const Tensor& gamma, const Tensor& beta,
+                Tensor& mean, Tensor& var, Tensor& rmean, Tensor& rvar,
+                float momentum, float eps);
+
         Tensor& flip_h();
         KernelTensorInfo kernel_info() const;
         void info(const char* name) const;
