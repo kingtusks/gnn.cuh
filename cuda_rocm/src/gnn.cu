@@ -482,8 +482,8 @@ namespace gnn
         }
     }
 
-    void nn_train(const Tensor& ti, const Tensor& to, size_t epochs, float rate, Optimizer opt,
-              const Tensor* vi = nullptr, const Tensor* vo = nullptr);
+    void NN::nn_train(const Tensor& ti, const Tensor& to, size_t epochs, float rate, Optimizer opt,
+              const Tensor* vi, const Tensor* vo)
     {
         nn_rand_he();
 
