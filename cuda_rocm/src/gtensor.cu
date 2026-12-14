@@ -1438,6 +1438,13 @@ namespace gnn
         return *this;
     }
 
+    Tensor& Tensor::batchnorm_eval(const Tensor& in, const Tensor& gamma, const Tensor& beta,
+            const Tensor& rmean, const Tensor& rvar, float eps)
+    {
+        bn_apply(*this, in, gamma, beta, rmean, rvar, eps);
+        return *this;
+    }
+
     Tensor& Tensor::flip_h()
     {
         GNN_ASSERT(dims_ == 4 && shape_[0] >= 2);

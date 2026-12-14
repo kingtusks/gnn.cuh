@@ -112,7 +112,8 @@ namespace gnn
         Tensor& batchnorm_train(const Tensor& in, const Tensor& gamma, const Tensor& beta,
                 Tensor& mean, Tensor& var, Tensor& rmean, Tensor& rvar,
                 float momentum, float eps);
-
+        Tensor& batchnorm_eval(const Tensor& in, const Tensor& gamma, const Tensor& beta,
+                const Tensor& rmean, const Tensor& rvar, float eps);
         Tensor& flip_h();
         KernelTensorInfo kernel_info() const;
         void info(const char* name) const;
