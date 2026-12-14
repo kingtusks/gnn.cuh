@@ -167,4 +167,38 @@ namespace tests
         nn.flip_ = false;
         nn.shift_ = 0;
     }
+
+    static float max_diff(const gnn::Tensor& a, const gnn::Tensor& b)
+    {
+        std::vector<float> ha(a.count_), hb(b.count_);
+        CUDA_CHECK(cudaMemcpy(ha.data(), a.es_, a.count_ * sizeof(float), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(hb.data(), b.es_, b.count_ * sizeof(float), cudaMemcpyDeviceToHost));
+        float m {};
+        for (size_t i {}; i < ha.size(); ++i) m = fmaxf(m, fabsf(ha[i] - hb[i]));
+        return m;
+    }
+
+    void test_grad_bn()
+    {
+        const unsigned int B {4};
+        gnn::Tensor ti({64, B});
+        ti.rand(0.0f, 1.0f);
+        float lbl[] {1,0,0, 0,1,0, 0,0,1, 1,0,0};
+        gnn::Tensor to({3, B}, lbl);
+
+        gnn::NN nn({8, 8, 1},
+            {gnn::conv_layer(2, 3, 3, 1, false), gnn::batchnorm_layer(),
+            gnn::max_pool_layer(2, 2), gnn::flatten_layer(), gnn::dense_layer(3)}, B);
+        nn.nn_rand_he();
+
+        gnn::NN g1 {nn}, g2 {nn};
+        nn.finite_diff(g1, ti, to, 1e-2f);
+        nn.backprop(g2, ti, to);
+
+        for (size_t i {}; i < nn.count_; ++i)
+            if (nn.layers_[i].has_params())
+                printf("layer %zu  w diff: %g  b diff: %g\n", i,
+                    max_diff(g1.layers_[i].w_, g2.layers_[i].w_),
+                    max_diff(g1.layers_[i].b_, g2.layers_[i].b_));
+    }
 }

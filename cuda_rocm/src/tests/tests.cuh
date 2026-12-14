@@ -7,4 +7,5 @@ namespace tests
     void test_conv_mnist();
     void test_cifar_10();
     void test_cifar_100();
+    void test_grad_bn();
 }

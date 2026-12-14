@@ -3,6 +3,6 @@
 
 int main()
 {
-    tests::test_cifar_10();
+    tests::test_grad_bn();
     return 0;
 }
