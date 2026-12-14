@@ -116,6 +116,9 @@ namespace gnn
                 const Tensor& rmean, const Tensor& rvar, float eps);
         Tensor& batchnorm_grad_params(Tensor& gbeta, const Tensor& x, const Tensor& dy,
                 const Tensor& mean, const Tensor& var, float eps);
+        Tensor& batchnorm_grad_in(const Tensor& dy, const Tensor& x, const Tensor& gamma,
+                const Tensor& ggamma, const Tensor& gbeta, 
+                const Tensor& mean, const Tensor& var, float eps);
         Tensor& flip_h();
         KernelTensorInfo kernel_info() const;
         void info(const char* name) const;

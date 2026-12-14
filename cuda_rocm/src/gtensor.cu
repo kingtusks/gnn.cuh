@@ -774,6 +774,19 @@ namespace gnn
             if (threadIdx.x == 0) { ggamma[c] = dg; gbeta[c] = db; }
         }
 
+        __global__ void bn_grad_in(float* dx, const float* dy, const float* x, const float* gamma,
+                const float* ggamma, const float* gbeta, const float* mean, const float* var,
+                unsigned int C, unsigned int S, size_t count, float M, float eps)
+        {
+            size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
+            if (i >= count) return;
+
+            unsigned int c {(unsigned int) ((i / S) % C)};
+            float istd {rsqrtf(var[c] + eps)};
+            float xh {(x[i] - mean[c]) * istd};
+            dx[i] = gamma[c] * istd / M * (M * dy[i] - gbeta[c] - xh * ggamma[c]);
+        }
+
         __global__ void flip_h(float* es, KernelTensorInfo kti, size_t count, std::uint64_t seed)
         {
             size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
@@ -1475,6 +1488,21 @@ namespace gnn
 
         kernels::bn_grad_params<<<C, 256>>>(es_, gbeta.es_, x.es_, dy.es_,
                 mean.es_, var.es_, C, S, N, eps);
+        CUDA_CHECK(cudaGetLastError());
+        return *this;
+    }
+
+    Tensor& Tensor::batchnorm_grad_in(const Tensor& dy, const Tensor& x, const Tensor& gamma,
+        const Tensor& ggamma, const Tensor& gbeta, const Tensor& mean, const Tensor& var, float eps)
+    {
+        unsigned int C, S, N;
+        bn_dims(x, C, S, N);
+        GNN_ASSERT(is_contiguous() && count_ == x.count_ && dy.is_contiguous());
+
+        unsigned int threads {256};
+        unsigned int blocks {(unsigned int) ((count_ + threads - 1) / threads)};
+        kernels::bn_grad_in<<<blocks, threads>>>(es_, dy.es_, x.es_, gamma.es_,
+                ggamma.es_, gbeta.es_, mean.es_, var.es_, C, S, count_, (float) S * N, eps);
         CUDA_CHECK(cudaGetLastError());
         return *this;
     }
