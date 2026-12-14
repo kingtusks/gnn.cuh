@@ -21,7 +21,9 @@ namespace gnn
         MaxPool,
         AvgPool,
         Flatten,
-        Pad
+        Pad,
+        BatchNorm,
+        Dropout
     }; //enum layertype
 
     struct Layer
@@ -31,19 +33,25 @@ namespace gnn
         unsigned int kx_ {}, ky_ {}, stride_ {1};
         unsigned int fx_ {}, fy_ {}, sx_ {}, sy_ {};
         unsigned int pad_ {};
+        float p_ {0.5f};
+        std::uint64_t seed_ {};
         bool activate_ {true};
         Tensor w_, b_;
+        Tensor rm_, rv_;
+        Tensor bm_, bv_;
 
         bool has_params() const
-        { return type_ == LayerType::Dense || type_ == LayerType::Conv; }
+        { return type_ == LayerType::Dense || type_ == LayerType::Conv || type_ == LayerType::BatchNorm; }
     }; //struct layer
 
-    Layer dense_layer(unsigned int out);
-    Layer conv_layer(unsigned int out, unsigned int kx, unsigned int ky, unsigned int stride = {1});
+    Layer dense_layer(unsigned int out, bool activate = {true});
+    Layer conv_layer(unsigned int out, unsigned int kx, unsigned int ky, unsigned int stride = {1}, bool activate = {true});
     Layer max_pool_layer(unsigned int f, unsigned int s);
     Layer avg_pool_layer(unsigned int f, unsigned int s);
     Layer flatten_layer();
     Layer pad_layer(unsigned int p);
+    Layer batchnorm_layer();
+    Layer dropout_layer(float p);
 
     // TODO: may make more specific constructors for pool with diff x and y
 
@@ -51,6 +59,7 @@ namespace gnn
     {
         size_t count_ {};
         unsigned int batch_ {};
+        std::vector<unsigned int> in_shape_;
         std::vector<Layer> layers_;
         std::vector<Tensor> a_;
         Tensor dc_ {1};
@@ -59,12 +68,15 @@ namespace gnn
         Tensor fl_;
         unsigned int shift_ {0};
         float wd_ {0.0f};
+        bool training_ {false};
+        bool grad_check_ {false};
 
         NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch);
 
         Tensor& input() { return a_.front(); };
         Tensor& output() { return a_.back(); };
 
+        float wd_for(const Layer& l) const { return l.type_ == LayerType::BatchNorm ? 0.0f : wd_; }
         void nn_load_batch(const Tensor& src);
         void nn_rand(float low = {0.0f}, float high = {1.0f});
         void nn_rand_he();
