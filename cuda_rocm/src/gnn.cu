@@ -1,4 +1,5 @@
 #include "gnn.cuh"
+#include <cstring>
 
 namespace gnn
 {
@@ -559,5 +560,128 @@ namespace gnn
             layers_[i].w_.print("w");
             layers_[i].b_.print("b");
         }
+    }
+
+    namespace
+    {
+        constexpr char kMagic[8] {'G','N','N','M','O','D','E','L'};
+        constexpr std::uint64_t kVersion {1};
+
+        void io_fail(const char* what)
+        {
+            printf("gnn model file: %s\n", what);
+            exit(EXIT_FAILURE);
+        }
+
+        void put_u64(FILE* f, std::uint64_t v)
+        { if (fwrite(&v, sizeof v, 1, f) != 1) io_fail("write failed"); }
+
+        std::uint64_t get_u64(FILE* f)
+        {
+            std::uint64_t v {};
+            if (fread(&v, sizeof v, 1, f) != 1) io_fail("unexpected end of file");
+            return v;
+        }
+
+        void put_f32(FILE* f, float v)
+        { if (fwrite(&v, sizeof v, 1, f) != 1) io_fail("write failed"); }
+
+        float get_f32(FILE* f)
+        {
+            float v {};
+            if (fread(&v, sizeof v, 1, f) != 1) io_fail("unexpected end of file");
+            return v;
+        }
+
+        void put_tensor(FILE* f, const Tensor& t)
+        {
+            put_u64(f, t.count_);
+            std::vector<float> h(t.count_);
+            CUDA_CHECK(cudaMemcpy(h.data(), t.es_, t.count_ * sizeof(float), cudaMemcpyDeviceToHost));
+            if (fwrite(h.data(), sizeof(float), h.size(), f) != h.size()) io_fail("write failed");
+        }
+
+        void get_tensor(FILE* f, Tensor& t)
+        {
+            if (get_u64(f) != t.count_) io_fail("tensor size does not match the architecture");
+            std::vector<float> h(t.count_);
+            if (fread(h.data(), sizeof(float), h.size(), f) != h.size()) io_fail("unexpected end of file");
+            CUDA_CHECK(cudaMemcpy(t.es_, h.data(), t.count_ * sizeof(float), cudaMemcpyHostToDevice));
+        }
+    } //anonymous namespace
+
+    void NN::nn_save(const char* path) const
+    {
+        FILE* f {fopen(path, "wb")};
+        if (!f) io_fail("could not open the file for writing");
+
+        fwrite(kMagic, 1, sizeof kMagic, f);
+        put_u64(f, kVersion);
+        put_u64(f, batch_);
+        put_u64(f, in_shape_.size());
+        for (unsigned int d : in_shape_) put_u64(f, d);
+        put_u64(f, count_);
+
+        for (const Layer& l : layers_)
+        {
+            put_u64(f, (std::uint64_t) l.type_);
+            put_u64(f, l.out_);
+            put_u64(f, l.kx_);  put_u64(f, l.ky_);  put_u64(f, l.stride_);
+            put_u64(f, l.fx_);  put_u64(f, l.fy_);  put_u64(f, l.sx_);  put_u64(f, l.sy_);
+            put_u64(f, l.pad_);
+            put_u64(f, l.activate_ ? 1 : 0);
+            put_f32(f, l.p_);
+        }
+
+        for (const Layer& l : layers_)
+        {
+            if (l.has_params()) { put_tensor(f, l.w_); put_tensor(f, l.b_); }
+            if (l.type_ == LayerType::BatchNorm) { put_tensor(f, l.rm_); put_tensor(f, l.rv_); }
+        }
+        fclose(f);
+    }
+
+    NN NN::nn_load(const char* path, unsigned int batch)
+    {
+        FILE* f {fopen(path, "rb")};
+        if (!f) io_fail("could not open the file for reading");
+
+        char magic[8];
+        if (fread(magic, 1, sizeof magic, f) != sizeof magic || memcmp(magic, kMagic, sizeof magic) != 0)
+            io_fail("not a gnn model file");
+        if (get_u64(f) != kVersion) io_fail("unsupported file version");
+
+        unsigned int stored_batch {(unsigned int) get_u64(f)};
+
+        std::vector<unsigned int> in_shape(get_u64(f));
+        for (unsigned int& d : in_shape) d = (unsigned int) get_u64(f);
+
+        std::uint64_t n {get_u64(f)};
+        if (n == 0 || n > 4096) io_fail("implausible layer count");
+
+        std::vector<Layer> layers(n);
+        for (Layer& l : layers)
+        {
+            std::uint64_t type {get_u64(f)};
+            if (type > (std::uint64_t) LayerType::Dropout) io_fail("unknown layer type");
+            l.type_ = (LayerType) type;
+            l.out_ = (unsigned int) get_u64(f);
+            l.kx_ = (unsigned int) get_u64(f);  l.ky_ = (unsigned int) get_u64(f);  l.stride_ = (unsigned int) get_u64(f);
+            l.fx_ = (unsigned int) get_u64(f);  l.fy_ = (unsigned int) get_u64(f);
+            l.sx_ = (unsigned int) get_u64(f);  l.sy_ = (unsigned int) get_u64(f);
+            l.pad_ = (unsigned int) get_u64(f);
+            l.activate_ = get_u64(f) != 0;
+            l.p_ = get_f32(f);
+        }
+
+        NN nn(in_shape, std::move(layers), batch ? batch : stored_batch);
+
+        for (Layer& l : nn.layers_)
+        {
+            if (l.has_params()) { get_tensor(f, l.w_); get_tensor(f, l.b_); }
+            if (l.type_ == LayerType::BatchNorm) { get_tensor(f, l.rm_); get_tensor(f, l.rv_); }
+        }
+        fclose(f);
+        return nn;
     }
 } //namespace gnn
