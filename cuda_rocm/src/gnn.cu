@@ -330,7 +330,7 @@ namespace gnn
             }
 
             if (i + 1 == count_) out.softmax();
-            else if (l.activate_) out.leaky_relu();
+            else if (l.activate_) out.leaky_relu(slope_);
         }
     }
 
@@ -365,18 +365,24 @@ namespace gnn
     }
 
     static void fdnudge(NN& nn, Tensor& t, Tensor& gt,
-            const Tensor& ti, const Tensor& to, float eps, float c)
+            const Tensor& ti, const Tensor& to, float eps)
     {
         for (size_t i {}; i < t.count_; ++i)
         {
             float saved;
             CUDA_CHECK(cudaMemcpy(&saved, t.es_ + i, sizeof(float), cudaMemcpyDeviceToHost));
 
-            float nudged {saved + eps};
-            CUDA_CHECK(cudaMemcpy(t.es_ + i, &nudged, sizeof(float), cudaMemcpyHostToDevice));
+            float up {saved + eps};
+            CUDA_CHECK(cudaMemcpy(t.es_ + i, &up, sizeof(float), cudaMemcpyHostToDevice));
+            float c_up {nn.nn_cost(ti, to)};
 
-            float grad {(nn.nn_cost(ti, to) - c) / eps};
+            float down {saved - eps};
+            CUDA_CHECK(cudaMemcpy(t.es_ + i, &down, sizeof(float), cudaMemcpyHostToDevice));
+            float c_down {nn.nn_cost(ti, to)};
+
             CUDA_CHECK(cudaMemcpy(t.es_ + i, &saved, sizeof(float), cudaMemcpyHostToDevice));
+
+            float grad {(c_up - c_down) / (2.0f * eps)};
             CUDA_CHECK(cudaMemcpy(gt.es_ + i, &grad, sizeof(float), cudaMemcpyHostToDevice));
         }
     }
@@ -384,12 +390,11 @@ namespace gnn
     void NN::finite_diff(NN& g, const Tensor& ti, const Tensor& to, float eps)
     {
         grad_check_ = true;
-        float c {nn_cost(ti, to)};
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            fdnudge(*this, layers_[i].w_, g.layers_[i].w_, ti, to, eps, c);
-            fdnudge(*this, layers_[i].b_, g.layers_[i].b_, ti, to, eps, c);
+            fdnudge(*this, layers_[i].w_, g.layers_[i].w_, ti, to, eps);
+            fdnudge(*this, layers_[i].b_, g.layers_[i].b_, ti, to, eps);
         }
         grad_check_ = false;
     }
@@ -431,7 +436,7 @@ namespace gnn
             {
                 unsigned int a_blocks {(unsigned int) ((ai.count_ + threads - 1) / threads)};
                 kernels::activation_grad<<<a_blocks, threads>>>(ai.es_, g_ai.es_,
-                        ai.kernel_info(), g_ai.kernel_info(), ai.count_, 1e-2f);
+                        ai.kernel_info(), g_ai.kernel_info(), ai.count_, slope_);
                 CUDA_CHECK(cudaGetLastError());
             }
 
