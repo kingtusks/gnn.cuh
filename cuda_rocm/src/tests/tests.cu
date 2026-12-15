@@ -173,7 +173,8 @@ namespace tests
         printf("  %-8s max %.3g   mean %.3g   mean |grad| %.3g\n", name, mx, sum / n, scale / n);
     }
 
-    static void grad_check(const char* title, std::vector<gnn::Layer> layers, float eps, std::uint64_t seed)
+    static void grad_check(const char* title, std::vector<gnn::Layer> layers, float eps,
+            std::uint64_t seed, float slope = 1e-2f)
     {
         const unsigned int B {4};
         gnn::set_seed(seed);
@@ -184,6 +185,7 @@ namespace tests
         gnn::Tensor to({3, B}, lbl);
 
         gnn::NN nn({8, 8, 1}, std::move(layers), B);
+        nn.slope_ = slope;
         nn.nn_rand_he();
 
         gnn::NN g1 {nn}, g2 {nn};
@@ -200,18 +202,23 @@ namespace tests
         }
     }
 
-    void test_grad_res()
+    static std::vector<gnn::Layer> res_net(bool pool)
     {
         std::vector<gnn::Layer> v;
         v.push_back(gnn::pad_layer(1));
         v.push_back(gnn::conv_layer(2, 3, 3));
         res_block(v, 2);
-        v.push_back(gnn::max_pool_layer(2, 2));
+        if (pool) v.push_back(gnn::max_pool_layer(2, 2));
         v.push_back(gnn::flatten_layer());
         v.push_back(gnn::dense_layer(3));
+        return v;
+    }
 
-        grad_check("residual", v, 1e-2f, 1);
-        grad_check("residual", v, 1e-3f, 1);
+    void test_grad_res()
+    {
+        grad_check("smooth (linear, no pool)", res_net(false), 1e-2f, 1, 1.0f);
+        grad_check("leaky + max pool", res_net(true), 1e-2f, 1);
+        grad_check("leaky + max pool", res_net(true), 1e-2f, 2);
     }
 
     void test_cifar_10_res()
