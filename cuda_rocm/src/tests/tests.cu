@@ -155,6 +155,51 @@ namespace tests
         v.push_back(gnn::max_pool_layer(2, 2));
     }
 
+    static void diff_stats(const char* name, const gnn::Tensor& fd, const gnn::Tensor& bp)
+    {
+        std::vector<float> a(fd.count_), b(bp.count_);
+        CUDA_CHECK(cudaMemcpy(a.data(), fd.es_, fd.count_ * sizeof(float), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(b.data(), bp.es_, bp.count_ * sizeof(float), cudaMemcpyDeviceToHost));
+
+        float mx {}, sum {}, scale {};
+        for (size_t i {}; i < a.size(); ++i)
+        {
+            float d {fabsf(a[i] - b[i])};
+            mx = fmaxf(mx, d);
+            sum += d;
+            scale += fabsf(b[i]);
+        }
+        float n {(float) a.size()};
+        printf("  %-8s max %.3g   mean %.3g   mean |grad| %.3g\n", name, mx, sum / n, scale / n);
+    }
+
+    static void grad_check(const char* title, std::vector<gnn::Layer> layers, float eps, std::uint64_t seed)
+    {
+        const unsigned int B {4};
+        gnn::set_seed(seed);
+
+        gnn::Tensor ti({64, B});
+        ti.rand(0.0f, 1.0f);
+        float lbl[] {1,0,0, 0,1,0, 0,0,1, 1,0,0};
+        gnn::Tensor to({3, B}, lbl);
+
+        gnn::NN nn({8, 8, 1}, std::move(layers), B);
+        nn.nn_rand_he();
+
+        gnn::NN g1 {nn}, g2 {nn};
+        nn.finite_diff(g1, ti, to, eps);
+        nn.backprop(g2, ti, to);
+
+        printf("%s  (eps %g, seed %llu)\n", title, eps, (unsigned long long) seed);
+        for (size_t i {}; i < nn.count_; ++i)
+        {
+            if (!nn.layers_[i].has_params()) continue;
+            printf(" layer %zu\n", i);
+            diff_stats("w", g1.layers_[i].w_, g2.layers_[i].w_);
+            diff_stats("b", g1.layers_[i].b_, g2.layers_[i].b_);
+        }
+    }
+
     void test_grad_res()
     {
         std::vector<gnn::Layer> v;
@@ -278,51 +323,6 @@ namespace tests
         nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
         nn.flip_ = false;
         nn.shift_ = 0;
-    }
-
-    static void diff_stats(const char* name, const gnn::Tensor& fd, const gnn::Tensor& bp)
-    {
-        std::vector<float> a(fd.count_), b(bp.count_);
-        CUDA_CHECK(cudaMemcpy(a.data(), fd.es_, fd.count_ * sizeof(float), cudaMemcpyDeviceToHost));
-        CUDA_CHECK(cudaMemcpy(b.data(), bp.es_, bp.count_ * sizeof(float), cudaMemcpyDeviceToHost));
-
-        float mx {}, sum {}, scale {};
-        for (size_t i {}; i < a.size(); ++i)
-        {
-            float d {fabsf(a[i] - b[i])};
-            mx = fmaxf(mx, d);
-            sum += d;
-            scale += fabsf(b[i]);
-        }
-        float n {(float) a.size()};
-        printf("  %-8s max %.3g   mean %.3g   mean |grad| %.3g\n", name, mx, sum / n, scale / n);
-    }
-
-    static void grad_check(const char* title, std::vector<gnn::Layer> layers, float eps, std::uint64_t seed)
-    {
-        const unsigned int B {4};
-        gnn::set_seed(seed);
-
-        gnn::Tensor ti({64, B});
-        ti.rand(0.0f, 1.0f);
-        float lbl[] {1,0,0, 0,1,0, 0,0,1, 1,0,0};
-        gnn::Tensor to({3, B}, lbl);
-
-        gnn::NN nn({8, 8, 1}, std::move(layers), B);
-        nn.nn_rand_he();
-
-        gnn::NN g1 {nn}, g2 {nn};
-        nn.finite_diff(g1, ti, to, eps);
-        nn.backprop(g2, ti, to);
-
-        printf("%s  (eps %g, seed %llu)\n", title, eps, (unsigned long long) seed);
-        for (size_t i {}; i < nn.count_; ++i)
-        {
-            if (!nn.layers_[i].has_params()) continue;
-            printf(" layer %zu\n", i);
-            diff_stats("w", g1.layers_[i].w_, g2.layers_[i].w_);
-            diff_stats("b", g1.layers_[i].b_, g2.layers_[i].b_);
-        }
     }
 
     void test_grad_bn()
