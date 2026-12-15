@@ -74,6 +74,8 @@ namespace gnn
         float wd_ {0.0f};
         bool training_ {false};
         bool grad_check_ {false};
+        unsigned int cutout_ {};
+        float smooth_ {0.0f};
 
         NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch);
 

@@ -36,7 +36,7 @@ namespace gnn
 
         __global__ void out_grad(const float* a_es, float* ga_es, const float* y_es,
                 KernelTensorInfo a_kti, KernelTensorInfo ga_kti, KernelTensorInfo y_kti,
-                size_t count, float scale)
+                size_t count, float scale, float smooth)
         {
             size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
             if (i >= count) return;
@@ -44,9 +44,11 @@ namespace gnn
             size_t c {i % ga_kti.shape_[0]};
             size_t r {i / ga_kti.shape_[0]};
 
+            float y {y_es[c * y_kti.strides_[0] + r * y_kti.strides_[1]]};
+            y = (1.0f - smooth) * y + smooth / (float) ga_kti.shape_[0];
+
             ga_es[c * ga_kti.strides_[0] + r * ga_kti.strides_[1]] =
-                scale * (a_es[c * a_kti.strides_[0] + r * a_kti.strides_[1]]
-                        - y_es[c * y_kti.strides_[0] + r * y_kti.strides_[1]]);
+                scale * (a_es[c * a_kti.strides_[0] + r * a_kti.strides_[1]] - y);
         }
 
         __global__ void activation_grad(const float* a_es, float* ga_es,
@@ -403,6 +405,7 @@ namespace gnn
             input().random_shift(fl_, shift_);
         }
         if (flip_) input().flip_h();
+        if (cutout_ > 0) input().cutout(cutout_);
 
         training_ = true;
         nn_forward();
@@ -414,7 +417,7 @@ namespace gnn
         unsigned int o_blocks {(unsigned int) (out.count_ + threads - 1) / threads};
         kernels::out_grad<<<o_blocks, threads>>>(out.es_, gout.es_, to.es_,
                 out.kernel_info(), gout.kernel_info(), to.kernel_info(),
-                out.count_, 1.0f / (float) batch_);
+                out.count_, 1.0f / (float) batch_, smooth_);
         CUDA_CHECK(cudaGetLastError());
 
         for (size_t i {count_}; i > 0; --i)

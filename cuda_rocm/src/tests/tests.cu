@@ -266,7 +266,8 @@ namespace tests
         nn.flip_ = true;
         nn.shift_ = 4;
         nn.wd_ = 1e-2f;
-        //cutout 8, smooth .1f
+        nn.cutout_ = 8;
+        nn.smooth_ = 0.1f;
 
         if (!final_run)
         {
@@ -275,7 +276,7 @@ namespace tests
         else
         {
             nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
-            nn.flip_ = false; nn.shift_ = 0;
+            nn.flip_ = false; nn.shift_ = 0; nn.cutout_ = 0; nn.smooth_ = 0;
             nn.nn_test(vi, vo);
             nn.nn_save("cifar10_res.gnn");
         }
