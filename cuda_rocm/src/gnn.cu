@@ -322,14 +322,10 @@ namespace gnn
                     else out.copy_from(in);
                     break;
                 case LayerType::Add:
-                    if (i > 1) g.a_[i - 1].copy_from(g_ai);
+                    out.copy_from(in);
+                    out.sum(a_[l.from_]);
                     break;
             }
-
-            if (i > 1)
-                for (size_t k {i}; k < count_; ++k)
-                    if (layers_[k].type_ == LayerType::Add && layers_[k].from_ == i - 1)
-                        g.a_[i - 1] += g.a_[k + 1];
 
             if (i + 1 == count_) out.softmax();
             else if (l.activate_) out.leaky_relu();
@@ -476,7 +472,15 @@ namespace gnn
                 case LayerType::Dropout:
                     if (i > 1) g.a_[i - 1].dropout(g_ai, l.p_, l.seed_);
                     break;
+                case LayerType::Add:
+                    if (i > 1) g.a_[i - 1].copy_from(g_ai);
+                    break;
             }
+
+            if (i > 1)
+                for (size_t k {i}; k < count_; ++k)
+                    if (layers_[k].type_ == LayerType::Add && layers_[k].from_ == i - 1)
+                        g.a_[i - 1] += g.a_[k + 1];
         }
     }
 
