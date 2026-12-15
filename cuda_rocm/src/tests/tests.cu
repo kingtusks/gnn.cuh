@@ -135,6 +135,107 @@ namespace tests
         loaded.nn_test(vi, vo);
     }
 
+    static void res_block(std::vector<gnn::Layer>& v, unsigned int ch)
+    {
+        v.push_back(gnn::pad_layer(1));
+        v.push_back(gnn::conv_layer(ch, 3, 3, 1, false));
+        v.push_back(gnn::batchnorm_layer());
+        v.push_back(gnn::pad_layer(1));
+        v.push_back(gnn::conv_layer(ch, 3, 3, 1, false));
+        v.push_back(gnn::batchnorm_layer(false));
+        v.push_back(gnn::residual_layer(6));
+    }
+
+    static void stage(std::vector<gnn::Layer>& v, unsigned int ch)
+    {
+        v.push_back(gnn::pad_layer(1));
+        v.push_back(gnn::conv_layer(ch, 3, 3, 1, false));
+        v.push_back(gnn::batchnorm_layer());
+        res_block(v, ch);
+        v.push_back(gnn::max_pool_layer(2, 2));
+    }
+
+    void test_grad_res()
+    {
+        std::vector<gnn::Layer> v;
+        v.push_back(gnn::pad_layer(1));
+        v.push_back(gnn::conv_layer(2, 3, 3));
+        res_block(v, 2);
+        v.push_back(gnn::max_pool_layer(2, 2));
+        v.push_back(gnn::flatten_layer());
+        v.push_back(gnn::dense_layer(3));
+
+        grad_check("residual", v, 1e-2f, 1);
+        grad_check("residual", v, 1e-3f, 1);
+    }
+
+    void test_cifar_10_res()
+    {
+        const bool final_run {false};
+        const unsigned int n_train {50000}, n_test {10000};
+        const unsigned int classes {10};
+        const std::string d {"../datasets/cifar_x/data/cifar_10/"};
+
+        std::vector<uint8_t> tl, tr, vl, vr;
+        for (int b {1}; b <= 5; ++b)
+            Cifar::load_cifar((d + "data_batch_" + std::to_string(b) + ".bin").c_str(), 1, tl, tr);
+        Cifar::load_cifar((d + "test_batch.bin").c_str(), 1, vl, vr);
+
+        if (tl.size() != n_train || vl.size() != n_test) { printf("failed to load cifar-10\n"); return; }
+
+        std::vector<float> trd {Cifar::cifar_build_td(tl, tr, classes)};
+        std::vector<float> ted {Cifar::cifar_build_td(vl, vr, classes)};
+
+        const unsigned int stride {3072 + classes};
+        gnn::Tensor train({stride, n_train}, trd.data());
+        gnn::Tensor test({stride, n_test}, ted.data());
+
+        gnn::Tensor ti = train.slice(0, 0, 3072);
+        gnn::Tensor to = train.slice(0, 3072, classes);
+        gnn::Tensor vi = test.slice(0, 0, 3072);
+        gnn::Tensor vo = test.slice(0, 3072, classes);
+
+        gnn::Tensor ti_tr = ti.slice(1, 0, 45000);
+        gnn::Tensor to_tr = to.slice(1, 0, 45000);
+        gnn::Tensor ti_va = ti.slice(1, 45000, 5000);
+        gnn::Tensor to_va = to.slice(1, 45000, 5000);
+
+        const unsigned int batch {64};
+        const size_t epochs {60};
+
+        std::vector<gnn::Layer> v;
+        v.push_back(gnn::pad_layer(1));
+        v.push_back(gnn::conv_layer(32, 3, 3, 1, false));
+        v.push_back(gnn::batchnorm_layer());
+        res_block(v, 32);
+        v.push_back(gnn::max_pool_layer(2, 2));
+        stage(v, 64);
+        stage(v, 128);
+        v.push_back(gnn::flatten_layer());
+        v.push_back(gnn::dense_layer(256));
+        v.push_back(gnn::dropout_layer(0.5f));
+        v.push_back(gnn::dense_layer(classes));
+
+        gnn::NN nn({32, 32, 3}, std::move(v), batch);
+
+        nn.flip_ = true;
+        nn.shift_ = 4;
+        nn.wd_ = 1e-2f;
+        //cutout 8, smooth .1f
+
+        if (!final_run)
+        {
+            nn.nn_train(ti_tr, to_tr, epochs, 1e-3f, gnn::Optimizer::Adam, &ti_va, &to_va);
+        }
+        else
+        {
+            nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
+            nn.flip_ = false; nn.shift_ = 0;
+            nn.nn_test(vi, vo);
+            nn.nn_save("cifar10_res.gnn");
+        }
+    }
+
     void test_cifar_100()
     {
         const unsigned int n_train {50000}, n_test {10000};

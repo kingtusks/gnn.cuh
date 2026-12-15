@@ -601,7 +601,7 @@ namespace gnn
     namespace
     {
         constexpr char kMagic[8] {'G','N','N','M','O','D','E','L'};
-        constexpr std::uint64_t kVersion {1};
+        constexpr std::uint64_t kVersion {2};
 
         void io_fail(const char* what)
         {
@@ -665,6 +665,7 @@ namespace gnn
             put_u64(f, l.kx_);  put_u64(f, l.ky_);  put_u64(f, l.stride_);
             put_u64(f, l.fx_);  put_u64(f, l.fy_);  put_u64(f, l.sx_);  put_u64(f, l.sy_);
             put_u64(f, l.pad_);
+            put_u64(f, l.back_);
             put_u64(f, l.activate_ ? 1 : 0);
             put_f32(f, l.p_);
         }
@@ -699,13 +700,14 @@ namespace gnn
         for (Layer& l : layers)
         {
             std::uint64_t type {get_u64(f)};
-            if (type > (std::uint64_t) LayerType::Dropout) io_fail("unknown layer type");
+            if (type > (std::uint64_t) LayerType::Add) io_fail("unknown layer type");
             l.type_ = (LayerType) type;
             l.out_ = (unsigned int) get_u64(f);
             l.kx_ = (unsigned int) get_u64(f);  l.ky_ = (unsigned int) get_u64(f);  l.stride_ = (unsigned int) get_u64(f);
             l.fx_ = (unsigned int) get_u64(f);  l.fy_ = (unsigned int) get_u64(f);
             l.sx_ = (unsigned int) get_u64(f);  l.sy_ = (unsigned int) get_u64(f);
             l.pad_ = (unsigned int) get_u64(f);
+            l.back_ = (unsigned int) get_u64(f);
             l.activate_ = get_u64(f) != 0;
             l.p_ = get_f32(f);
         }
