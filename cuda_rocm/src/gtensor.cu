@@ -147,6 +147,29 @@ namespace gnn
                                     + c * s_kti.strides_[2] + n * s_kti.strides_[3]] : 0.0f;
         }
 
+        __global__ void cutout(float* es, KernelTensorInfo kti, size_t count,
+                unsigned int len, std::uint64_t seed)
+        {
+            size_t i {(size_t) blockIdx.x * blockDim.x + threadIdx.x};
+            if (i >= count) return;
+
+            size_t idx {}, x {}, y {}, n {};
+            for (size_t j {}; j < 4; ++j)
+            {
+                size_t v {i % kti.shape_[j]};
+                i /= kti.shape_[j];
+                idx += v * kti.strides_[j];
+                if (j == 0) x = v; else if (j == 1) y = v; else if (j == 3) n = v;
+            }
+
+            int cx {(int) (rand_float(seed, 2 * n)     * kti.shape_[0])};
+            int cy {(int) (rand_float(seed, 2 * n + 1) * kti.shape_[1])};
+            int x0 {cx - (int) len / 2}, y0 {cy - (int) len / 2};
+
+            if ((int) x >= x0 && (int) x < x0 + (int) len && (int) y >= y0 && (int) y < y0 + (int) len)
+                es[idx] = 0.0f;
+        }
+
         __global__ void sgd(float* es, float* g_es, KernelTensorInfo kti,
                 size_t count, float rate, float wd)
         {
@@ -975,7 +998,6 @@ namespace gnn
         t.shape_[dim] = len;
         return t;
     }
-
     Tensor& Tensor::copy_from(const Tensor& src)
     {
         GNN_ASSERT(dims_ == src.dims_);
@@ -1036,6 +1058,17 @@ namespace gnn
         unsigned int blocks {(unsigned int) ((count_ + threads - 1) / threads)};
         kernels::random_shift<<<blocks, threads>>>(es_, src.es_, kernel_info(), src.kernel_info(),
                 count_, p, ++tensor_rand_seed);
+        CUDA_CHECK(cudaGetLastError());
+        return *this;
+    }
+
+    Tensor& Tensor::cutout(unsigned int len)
+    {
+        GNN_ASSERT(dims_ == 4);
+
+        unsigned int threads {256};
+        unsigned int blocks {(unsigned int) ((count_ + threads - 1) / threads)};
+        kernels::cutout<<<blocks, threads>>>(es_, kernel_info(), count_, len, ++tensor_rand_seed);
         CUDA_CHECK(cudaGetLastError());
         return *this;
     }
