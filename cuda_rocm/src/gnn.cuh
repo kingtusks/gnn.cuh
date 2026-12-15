@@ -23,7 +23,8 @@ namespace gnn
         Flatten,
         Pad,
         BatchNorm,
-        Dropout
+        Dropout,
+        Add
     }; //enum layertype
 
     struct Layer
@@ -33,6 +34,8 @@ namespace gnn
         unsigned int kx_ {}, ky_ {}, stride_ {1};
         unsigned int fx_ {}, fy_ {}, sx_ {}, sy_ {};
         unsigned int pad_ {};
+        unsigned int back_ {};
+        size_t from_ {};
         float p_ {0.5f};
         std::uint64_t seed_ {};
         bool activate_ {true};
@@ -50,8 +53,9 @@ namespace gnn
     Layer avg_pool_layer(unsigned int f, unsigned int s);
     Layer flatten_layer();
     Layer pad_layer(unsigned int p);
-    Layer batchnorm_layer();
+    Layer batchnorm_layer(bool activate = {true});
     Layer dropout_layer(float p);
+    Layer residual_layer(unsigned int back, bool activate = {true});
 
     // TODO: may make more specific constructors for pool with diff x and y
 

@@ -136,10 +136,11 @@ namespace gnn
         return l;
     }
 
-    Layer batchnorm_layer()
+    Layer batchnorm_layer(bool activate)
     {
         Layer l;
         l.type_ = LayerType::BatchNorm;
+        l.activate_ = activate;
         return l;
     }
 
@@ -149,6 +150,15 @@ namespace gnn
         l.type_ = LayerType::Dropout;
         l.p_ = p;
         l.activate_ = false;
+        return l;
+    }
+
+    Layer residual_layer(unsigned int back, bool activate)
+    {
+        Layer l;
+        l.type_ = LayerType::Add;
+        l.back_ = back;
+        l.activate_ = activate;
         return l;
     }
 
@@ -162,6 +172,7 @@ namespace gnn
         a_.push_back(Tensor(cur.data(), cur.size()));
         if (cur.size() == 4) fl_ = Tensor(cur.data(), cur.size());
 
+        size_t li {};
         for (Layer& l : layers_)
         {
             switch (l.type_)
@@ -202,8 +213,19 @@ namespace gnn
                 }
                 case LayerType::Dropout:
                     break;
+                case LayerType::Add:
+                {
+                    GNN_ASSERT(l.back_ >= 1 && l.back_ <= li);
+                    l.from_ = li - l.back_;
+                    const Tensor& s {a_[l.from_]};
+                    GNN_ASSERT(s.dims_ == cur.size());
+                    for (size_t d {}; d < cur.size(); ++d)
+                        GNN_ASSERT(s.shape_[d] == cur[d]);
+                    break;
+                }
             }
             a_.push_back(Tensor(cur.data(), cur.size()));
+            ++li;
         }
 
         if (in_shape.size() > 1)
@@ -299,7 +321,15 @@ namespace gnn
                     if (training_) { l.seed_ = ++tensor_rand_seed; out.dropout(in, l.p_, l.seed_); }
                     else out.copy_from(in);
                     break;
+                case LayerType::Add:
+                    if (i > 1) g.a_[i - 1].copy_from(g_ai);
+                    break;
             }
+
+            if (i > 1)
+                for (size_t k {i}; k < count_; ++k)
+                    if (layers_[k].type_ == LayerType::Add && layers_[k].from_ == i - 1)
+                        g.a_[i - 1] += g.a_[k + 1];
 
             if (i + 1 == count_) out.softmax();
             else if (l.activate_) out.leaky_relu();
