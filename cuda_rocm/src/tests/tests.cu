@@ -223,7 +223,7 @@ namespace tests
 
     void test_cifar_10_res()
     {
-        const bool final_run {false};
+        const bool final_run {true};
         const unsigned int n_train {50000}, n_test {10000};
         const unsigned int classes {10};
         const std::string d {"../datasets/cifar_x/data/cifar_10/"};
