@@ -96,7 +96,7 @@ namespace gnn
         void nn_adam(const NN& g, NN& m1, NN& m2, size_t t, float rate = {1e-3f});
         float wd_for(const Layer& l) const { return l.type_ == LayerType::BatchNorm ? 0.0f : wd_; }
         void nn_train(const Tensor& ti, const Tensor& to, size_t epochs, float rate, Optimizer opt,
-                const Tensor* vi = nullptr, const Tensor* vo = nullptr);
+                const Tensor* vi = nullptr, const Tensor* vo = nullptr, size_t e_print = {10});
         float nn_test(const Tensor& ti, const Tensor& to);
         void nn_infer(const Tensor& ti);
         void nn_print(const char* name);

@@ -525,7 +525,7 @@ namespace gnn
     }
 
     void NN::nn_train(const Tensor& ti, const Tensor& to, size_t epochs, float rate, Optimizer opt,
-              const Tensor* vi, const Tensor* vo)
+              const Tensor* vi, const Tensor* vo, size_t e_print)
     {
         nn_rand_he();
 
@@ -552,7 +552,7 @@ namespace gnn
                         nn_adam(g, m1, m2, ++t, r); break;
                 }
             }
-            if (e % 10 == 0)
+            if (e % e_print == 0)
             {
                 printf("%zu: cost: %f\n", e, nn_cost(ti, to));
                 if (vi) nn_test(*vi, *vo);

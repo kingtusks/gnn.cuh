@@ -223,7 +223,7 @@ namespace tests
 
     void test_cifar_10_res()
     {
-        const bool final_run {true};
+        const bool final_run {false};
         const unsigned int n_train {50000}, n_test {10000};
         const unsigned int classes {10};
         const std::string d {"../datasets/cifar_x/data/cifar_10/"};
@@ -273,12 +273,12 @@ namespace tests
         nn.flip_ = true;
         nn.shift_ = 4;
         nn.wd_ = 1e-2f;
-        nn.cutout_ = 8;
-        nn.smooth_ = 0.1f;
+        // nn.cutout_ = 8;
+        // nn.smooth_ = 0.1f;
 
         if (!final_run)
         {
-            nn.nn_train(ti_tr, to_tr, epochs, 1e-3f, gnn::Optimizer::Adam, &ti_va, &to_va);
+            nn.nn_train(ti_tr, to_tr, epochs, 1e-3f, gnn::Optimizer::Adam, &ti_va, &to_va, 3);
         }
         else
         {
