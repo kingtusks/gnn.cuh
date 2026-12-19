@@ -196,6 +196,23 @@ namespace gnn
             });
         }
 
+        void dropout(float* es, const float* src_es,
+                KernelTensorInfo kti, KernelTensorInfo src_kti,
+                size_t count, float p, std::uint64_t seed)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, li {i}, d_idx {}, s_idx {};
+                for (size_t j {}; j < kti.dims_; ++j)
+                {
+                    size_t c {i % kti.shape_[j]};
+                    i /= kti.shape_[j];
+                    d_idx += c * kti.strides_[j];
+                    s_idx += c * src_kti.strides_[j];
+                }
+                es[d_idx] = rand_float(seed, li) < p ? 0.0f : src_es[s_idx] / (1.0f - p);
+            });
+        }
+
         float group_sum(sycl::nd_item<1> it, sycl::local_accessor<float, 1> sd, float v)
         {
             size_t tx {it.get_local_id(0)};

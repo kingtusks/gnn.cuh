@@ -227,10 +227,11 @@ namespace gnn
                 {
                     GNN_ASSERT(l.back_ >= 1 && l.back_ <= li);
                     l.from_ = li - l.back_;
-                    const Tensor& s {a_[l.from_]};
-                    GNN_ASSERT(s.dims_ == cur.size());
+
+                    GNN_ASSERT(a_[l.from_].dims_ == cur.size());
                     for (size_t d {}; d < cur.size(); ++d)
-                        GNN_ASSERT(s.shape_[d] == cur[d]);
+                        GNN_ASSERT(a_[l.from_].shape_[d] == cur[d]);
+
                     break;
                 }
             }
