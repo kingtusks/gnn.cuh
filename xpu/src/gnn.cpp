@@ -1,7 +1,11 @@
 #include "gnn.h"
+#include <cstring>
 
 namespace gnn
 {
+    constexpr float bn_eps {1e-5f};
+    constexpr float bn_mom {0.1f};
+
     namespace kernels
     {
         void cost(const float* o_es, const float* y_es, float* dc_es,
@@ -40,16 +44,18 @@ namespace gnn
 
         void out_grad(const float* a_es, float* ga_es, const float* y_es,
                 KernelTensorInfo a_kti, KernelTensorInfo ga_kti, KernelTensorInfo y_kti,
-                size_t count, float scale)
+                size_t count, float scale, float smooth)
         {
             q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
                 size_t i {id[0]};
                 size_t c {i % ga_kti.shape_[0]};
                 size_t r {i / ga_kti.shape_[0]};
 
+                float y {y_es[c * y_kti.strides_[0] + r * y_kti.strides_[1]]};
+                y = (1.0f - smooth) * y + smooth / (float) ga_kti.shape_[0];
+
                 ga_es[c * ga_kti.strides_[0] + r * ga_kti.strides_[1]] =
-                    scale * (a_es[c * a_kti.strides_[0] + r * a_kti.strides_[1]]
-                            - y_es[c * y_kti.strides_[0] + r * y_kti.strides_[1]]);
+                    scale * (a_es[c * a_kti.strides_[0] + r * a_kti.strides_[1]] - y);
             });
         }
 
@@ -87,19 +93,21 @@ namespace gnn
         }
     } //namespace kernels
 
-    Layer dense_layer(unsigned int out)
+    Layer dense_layer(unsigned int out, bool activate)
     {
         Layer l;
         l.type_ = LayerType::Dense;
         l.out_ = out;
+        l.activate_ = activate;
         return l;
     }
 
-    Layer conv_layer(unsigned int out, unsigned int kx, unsigned int ky, unsigned int stride)
+    Layer conv_layer(unsigned int out, unsigned int kx, unsigned int ky, unsigned int stride, bool activate)
     {
         Layer l;
         l.type_ = LayerType::Conv;
         l.out_ = out; l.kx_ = kx; l.ky_ = ky; l.stride_ = stride;
+        l.activate_ = activate;
         return l;
     }
 
@@ -138,8 +146,34 @@ namespace gnn
         return l;
     }
 
+    Layer batchnorm_layer(bool activate)
+    {
+        Layer l;
+        l.type_ = LayerType::BatchNorm;
+        l.activate_ = activate;
+        return l;
+    }
+
+    Layer dropout_layer(float p)
+    {
+        Layer l;
+        l.type_ = LayerType::Dropout;
+        l.p_ = p;
+        l.activate_ = false;
+        return l;
+    }
+
+    Layer residual_layer(unsigned int back, bool activate)
+    {
+        Layer l;
+        l.type_ = LayerType::Add;
+        l.back_ = back;
+        l.activate_ = activate;
+        return l;
+    }
+
     NN::NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch) :
-        count_(layers.size()), batch_(batch), layers_(std::move(layers))
+        count_(layers.size()), batch_(batch), in_shape_(in_shape), layers_(std::move(layers))
     {
         std::vector<unsigned int> cur {in_shape};
         cur.push_back(batch);
@@ -148,6 +182,7 @@ namespace gnn
         a_.push_back(Tensor(cur.data(), cur.size()));
         if (cur.size() == 4) fl_ = Tensor(cur.data(), cur.size());
 
+        size_t li {};
         for (Layer& l : layers_)
         {
             switch (l.type_)
@@ -177,8 +212,30 @@ namespace gnn
                     GNN_ASSERT(cur.size() == 4);
                     cur = {cur[0] + 2 * l.pad_, cur[1] + 2 * l.pad_, cur[2], batch};
                     break;
+                case LayerType::BatchNorm:
+                {
+                    GNN_ASSERT(cur.size() == 2 || cur.size() == 4);
+                    unsigned int c {cur.size() == 4 ? cur[2] : cur[0]};
+                    l.w_ = Tensor({c, 1}); l.b_ = Tensor({c, 1});
+                    l.rm_ = Tensor({c, 1}); l.rv_ = Tensor({c, 1});
+                    l.bm_ = Tensor({c, 1}); l.bv_ = Tensor({c, 1});
+                    break;
+                }
+                case LayerType::Dropout:
+                    break;
+                case LayerType::Add:
+                {
+                    GNN_ASSERT(l.back_ >= 1 && l.back_ <= li);
+                    l.from_ = li - l.back_;
+                    const Tensor& s {a_[l.from_]};
+                    GNN_ASSERT(s.dims_ == cur.size());
+                    for (size_t d {}; d < cur.size(); ++d)
+                        GNN_ASSERT(s.shape_[d] == cur[d]);
+                    break;
+                }
             }
             a_.push_back(Tensor(cur.data(), cur.size()));
+            ++li;
         }
 
         if (in_shape.size() > 1)
@@ -197,7 +254,6 @@ namespace gnn
             return;
         }
 
-        //4d for now cs yea
         stage_.copy_from(src);
         Tensor& i {input()};
         i.copy_from(stage_.reshape({i.shape_[0], i.shape_[1],
@@ -207,13 +263,25 @@ namespace gnn
     void NN::nn_rand(float low, float high)
     {
         for (Layer& l : layers_)
-            if (l.has_params()) { l.w_.rand(low, high); l.b_.rand(low, high); }
+        {
+            if (l.has_params() && l.type_ != LayerType::BatchNorm)
+            {
+                l.w_.rand(low, high);
+                l.b_.rand(low, high);
+            }
+        }
     }
 
     void NN::nn_rand_he()
     {
         for (Layer& l : layers_)
         {
+            if (l.type_ == LayerType::BatchNorm)
+            {
+                l.w_.fill(1.0f); l.b_.fill(0.0f);
+                l.rm_.fill(0.0f); l.rv_.fill(1.0f);
+                continue;
+            }
             if (!l.has_params()) continue;
             float fan_in {l.type_ == LayerType::Dense ? (float) l.w_.shape_[1] :
                 (float) (l.w_.count_ / l.w_.shape_[3])};
@@ -254,10 +322,22 @@ namespace gnn
                     out.copy_from(in.reshape({out.shape_[0], batch_})); break;
                 case LayerType::Pad:
                     out.pad(in, 0.0f, l.pad_); break;
+                case LayerType::BatchNorm:
+                    if (training_) out.batchnorm_train(in, l.w_, l.b_, l.bm_, l.bv_, l.rm_, l.rv_, bn_mom, bn_eps);
+                    else out.batchnorm_eval(in, l.w_, l.b_, l.rm_, l.rv_, bn_eps);
+                    break;
+                case LayerType::Dropout:
+                    if (training_) { l.seed_ = ++tensor_rand_seed; out.dropout(in, l.p_, l.seed_); }
+                    else out.copy_from(in);
+                    break;
+                case LayerType::Add:
+                    out.copy_from(in);
+                    out.sum(a_[l.from_]);
+                    break;
             }
 
             if (i + 1 == count_) out.softmax();
-            else if (l.activate_) out.leaky_relu();
+            else if (l.activate_) out.leaky_relu(slope_);
         }
     }
 
@@ -267,6 +347,7 @@ namespace gnn
         GNN_ASSERT(to.shape_[0] == output().shape_[0]);
 
         dc_.fill(0.0f);
+        training_ = grad_check_;
 
         size_t nb {};
         for (unsigned int i {}; i + batch_ <= ti.shape_[1]; i += batch_, ++nb)
@@ -279,6 +360,7 @@ namespace gnn
                     output().count_);
         }
         GNN_ASSERT(nb > 0);
+        training_ = false;
 
         float c;
         q.memcpy(&c, dc_.es_, sizeof(float)).wait();
@@ -286,31 +368,38 @@ namespace gnn
     }
 
     static void fdnudge(NN& nn, Tensor& t, Tensor& gt,
-            const Tensor& ti, const Tensor& to, float eps, float c)
+            const Tensor& ti, const Tensor& to, float eps)
     {
         for (size_t i {}; i < t.count_; ++i)
         {
             float saved;
             q.memcpy(&saved, t.es_ + i, sizeof(float)).wait();
 
-            float nudged {saved + eps};
-            q.memcpy(t.es_ + i, &nudged, sizeof(float)).wait();
+            float up {saved + eps};
+            q.memcpy(t.es_ + i, &up, sizeof(float)).wait();
+            float c_up {nn.nn_cost(ti, to)};
 
-            float grad {(nn.nn_cost(ti, to) - c) / eps};
+            float down {saved - eps};
+            q.memcpy(t.es_ + i, &down, sizeof(float)).wait();
+            float c_down {nn.nn_cost(ti, to)};
+
             q.memcpy(t.es_ + i, &saved, sizeof(float)).wait();
+
+            float grad {(c_up - c_down) / (2.0f * eps)};
             q.memcpy(gt.es_ + i, &grad, sizeof(float)).wait();
         }
     }
 
     void NN::finite_diff(NN& g, const Tensor& ti, const Tensor& to, float eps)
     {
-        float c {nn_cost(ti, to)};
+        grad_check_ = true;
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            fdnudge(*this, layers_[i].w_, g.layers_[i].w_, ti, to, eps, c);
-            fdnudge(*this, layers_[i].b_, g.layers_[i].b_, ti, to, eps, c);
+            fdnudge(*this, layers_[i].w_, g.layers_[i].w_, ti, to, eps);
+            fdnudge(*this, layers_[i].b_, g.layers_[i].b_, ti, to, eps);
         }
+        grad_check_ = false;
     }
 
     void NN::backprop(NN& g, const Tensor& ti, const Tensor& to)
@@ -324,14 +413,17 @@ namespace gnn
             input().random_shift(fl_, shift_);
         }
         if (flip_) input().flip_h();
+        if (cutout_ > 0) input().cutout(cutout_);
 
+        training_ = true;
         nn_forward();
+        training_ = false;
 
         Tensor& out {output()};
         Tensor& gout {g.output()};
         kernels::out_grad(out.es_, gout.es_, to.es_,
                 out.kernel_info(), gout.kernel_info(), to.kernel_info(),
-                out.count_, 1.0f / (float) batch_);
+                out.count_, 1.0f / (float) batch_, smooth_);
 
         for (size_t i {count_}; i > 0; --i)
         {
@@ -343,7 +435,7 @@ namespace gnn
             if (i < count_ && l.activate_)
             {
                 kernels::activation_grad(ai.es_, g_ai.es_,
-                        ai.kernel_info(), g_ai.kernel_info(), ai.count_, 1e-2f);
+                        ai.kernel_info(), g_ai.kernel_info(), ai.count_, slope_);
             }
 
             switch (l.type_)
@@ -378,7 +470,23 @@ namespace gnn
                         g.a_[i - 1].copy_from(crop);
                     }
                     break;
+                case LayerType::BatchNorm:
+                    gl.w_.batchnorm_grad_params(gl.b_, a_[i - 1], g_ai, l.bm_, l.bv_, bn_eps);
+                    if (i > 1)
+                        g.a_[i - 1].batchnorm_grad_in(g_ai, a_[i - 1], l.w_, gl.w_, gl.b_, l.bm_, l.bv_, bn_eps);
+                    break;
+                case LayerType::Dropout:
+                    if (i > 1) g.a_[i - 1].dropout(g_ai, l.p_, l.seed_);
+                    break;
+                case LayerType::Add:
+                    if (i > 1) g.a_[i - 1].copy_from(g_ai);
+                    break;
             }
+
+            if (i > 1)
+                for (size_t k {i}; k < count_; ++k)
+                    if (layers_[k].type_ == LayerType::Add && layers_[k].from_ == i - 1)
+                        g.a_[i - 1] += g.a_[k + 1];
         }
     }
 
@@ -387,7 +495,7 @@ namespace gnn
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            layers_[i].w_.sgd(g.layers_[i].w_, rate, wd_);
+            layers_[i].w_.sgd(g.layers_[i].w_, rate, wd_for(layers_[i]));
             layers_[i].b_.sgd(g.layers_[i].b_, rate);
         }
     }
@@ -397,7 +505,7 @@ namespace gnn
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            layers_[i].w_.momentum(g.layers_[i].w_, v.layers_[i].w_, rate, wd_);
+            layers_[i].w_.momentum(g.layers_[i].w_, v.layers_[i].w_, rate, wd_for(layers_[i]));
             layers_[i].b_.momentum(g.layers_[i].b_, v.layers_[i].b_, rate);
         }
     }
@@ -407,12 +515,15 @@ namespace gnn
         for (size_t i {}; i < count_; ++i)
         {
             if (!layers_[i].has_params()) continue;
-            layers_[i].w_.adam(g.layers_[i].w_, m1.layers_[i].w_, m2.layers_[i].w_, t, 0.9f, 0.999f, rate, 1e-8f, wd_);
-            layers_[i].b_.adam(g.layers_[i].b_, m1.layers_[i].b_, m2.layers_[i].b_, t, 0.9f, 0.999f, rate);
+            layers_[i].w_.adam(g.layers_[i].w_, m1.layers_[i].w_, m2.layers_[i].w_, t,
+                    0.9f, 0.999f, rate, 1e-8f, wd_for(layers_[i]));
+            layers_[i].b_.adam(g.layers_[i].b_, m1.layers_[i].b_, m2.layers_[i].b_, t,
+                    0.9f, 0.999f, rate);
         }
     }
 
-    void NN::nn_train(const Tensor& ti, const Tensor& to, size_t epochs, float rate, Optimizer opt)
+    void NN::nn_train(const Tensor& ti, const Tensor& to, size_t epochs, float rate, Optimizer opt,
+              const Tensor* vi, const Tensor* vo, size_t e_print)
     {
         nn_rand_he();
 
@@ -425,7 +536,7 @@ namespace gnn
 
         for (size_t e {1}; e <= epochs; ++e)
         {
-            float r {e > epochs * 3 / 4 ? rate * 0.1f : rate};
+            float r {0.5f * rate * (1.0f + sycl::cos(3.14159265f * (float) (e - 1) / (float) epochs))};
             for (unsigned int j {}; j + batch_ <= ti.shape_[1]; j += batch_)
             {
                 backprop(g, ti.slice(1, j, batch_), to.slice(1, j, batch_));
@@ -439,8 +550,11 @@ namespace gnn
                         nn_adam(g, m1, m2, ++t, r); break;
                 }
             }
-            if (e % 10 == 0)
+            if (e % e_print == 0)
+            {
                 printf("%zu: cost: %f\n", e, nn_cost(ti, to));
+                if (vi) nn_test(*vi, *vo);
+            }
         }
     }
 
@@ -489,5 +603,130 @@ namespace gnn
             layers_[i].w_.print("w");
             layers_[i].b_.print("b");
         }
+    }
+
+    namespace
+    {
+        constexpr char kMagic[8] {'G','N','N','M','O','D','E','L'};
+        constexpr std::uint64_t kVersion {2};
+
+        void io_fail(const char* what)
+        {
+            printf("gnn model file: %s\n", what);
+            exit(EXIT_FAILURE);
+        }
+
+        void put_u64(FILE* f, std::uint64_t v)
+        { if (fwrite(&v, sizeof v, 1, f) != 1) io_fail("write failed"); }
+
+        std::uint64_t get_u64(FILE* f)
+        {
+            std::uint64_t v {};
+            if (fread(&v, sizeof v, 1, f) != 1) io_fail("unexpected end of file");
+            return v;
+        }
+
+        void put_f32(FILE* f, float v)
+        { if (fwrite(&v, sizeof v, 1, f) != 1) io_fail("write failed"); }
+
+        float get_f32(FILE* f)
+        {
+            float v {};
+            if (fread(&v, sizeof v, 1, f) != 1) io_fail("unexpected end of file");
+            return v;
+        }
+
+        void put_tensor(FILE* f, const Tensor& t)
+        {
+            put_u64(f, t.count_);
+            std::vector<float> h(t.count_);
+            q.memcpy(h.data(), t.es_, t.count_ * sizeof(float)).wait();
+            if (fwrite(h.data(), sizeof(float), h.size(), f) != h.size()) io_fail("write failed");
+        }
+
+        void get_tensor(FILE* f, Tensor& t)
+        {
+            if (get_u64(f) != t.count_) io_fail("tensor size does not match the architecture");
+            std::vector<float> h(t.count_);
+            if (fread(h.data(), sizeof(float), h.size(), f) != h.size()) io_fail("unexpected end of file");
+            q.memcpy(t.es_, h.data(), t.count_ * sizeof(float)).wait();
+        }
+    } //namespace
+
+    void NN::nn_save(const char* path) const
+    {
+        FILE* f {fopen(path, "wb")};
+        if (!f) io_fail("could not open the file for writing");
+
+        fwrite(kMagic, 1, sizeof kMagic, f);
+        put_u64(f, kVersion);
+        put_u64(f, batch_);
+        put_u64(f, in_shape_.size());
+        for (unsigned int d : in_shape_) put_u64(f, d);
+        put_u64(f, count_);
+
+        for (const Layer& l : layers_)
+        {
+            put_u64(f, (std::uint64_t) l.type_);
+            put_u64(f, l.out_);
+            put_u64(f, l.kx_);  put_u64(f, l.ky_);  put_u64(f, l.stride_);
+            put_u64(f, l.fx_);  put_u64(f, l.fy_);  put_u64(f, l.sx_);  put_u64(f, l.sy_);
+            put_u64(f, l.pad_);
+            put_u64(f, l.back_);
+            put_u64(f, l.activate_ ? 1 : 0);
+            put_f32(f, l.p_);
+        }
+
+        for (const Layer& l : layers_)
+        {
+            if (l.has_params()) { put_tensor(f, l.w_); put_tensor(f, l.b_); }
+            if (l.type_ == LayerType::BatchNorm) { put_tensor(f, l.rm_); put_tensor(f, l.rv_); }
+        }
+        fclose(f);
+    }
+
+    NN NN::nn_load(const char* path, unsigned int batch)
+    {
+        FILE* f {fopen(path, "rb")};
+        if (!f) io_fail("could not open the file for reading");
+
+        char magic[8];
+        if (fread(magic, 1, sizeof magic, f) != sizeof magic || memcmp(magic, kMagic, sizeof magic) != 0)
+            io_fail("not a gnn model file");
+        if (get_u64(f) != kVersion) io_fail("unsupported file version");
+
+        unsigned int stored_batch {(unsigned int) get_u64(f)};
+
+        std::vector<unsigned int> in_shape(get_u64(f));
+        for (unsigned int& d : in_shape) d = (unsigned int) get_u64(f);
+
+        std::uint64_t n {get_u64(f)};
+        if (n == 0 || n > 4096) io_fail("implausible layer count");
+
+        std::vector<Layer> layers(n);
+        for (Layer& l : layers)
+        {
+            std::uint64_t type {get_u64(f)};
+            if (type > (std::uint64_t) LayerType::Add) io_fail("unknown layer type");
+            l.type_ = (LayerType) type;
+            l.out_ = (unsigned int) get_u64(f);
+            l.kx_ = (unsigned int) get_u64(f);  l.ky_ = (unsigned int) get_u64(f);  l.stride_ = (unsigned int) get_u64(f);
+            l.fx_ = (unsigned int) get_u64(f);  l.fy_ = (unsigned int) get_u64(f);
+            l.sx_ = (unsigned int) get_u64(f);  l.sy_ = (unsigned int) get_u64(f);
+            l.pad_ = (unsigned int) get_u64(f);
+            l.back_ = (unsigned int) get_u64(f);
+            l.activate_ = get_u64(f) != 0;
+            l.p_ = get_f32(f);
+        }
+
+        NN nn(in_shape, std::move(layers), batch ? batch : stored_batch);
+
+        for (Layer& l : nn.layers_)
+        {
+            if (l.has_params()) { get_tensor(f, l.w_); get_tensor(f, l.b_); }
+            if (l.type_ == LayerType::BatchNorm) { get_tensor(f, l.rm_); get_tensor(f, l.rv_); }
+        }
+        fclose(f);
+        return nn;
     }
 } //namespace gnn
