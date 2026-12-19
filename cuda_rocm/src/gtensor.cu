@@ -137,8 +137,8 @@ namespace gnn
                 if (j == 0) x = v; else if (j == 1) y = v; else if (j == 2) c = v; else n = v;
             }
 
-            int dx {(int) (rand_float(seed, 2 * n)     * (2 * p + 1)) - (int) p};
-            int dy {(int) (rand_float(seed, 2 * n + 1) * (2 * p + 1)) - (int) p};
+            int dx {(int) (rand_float(seed ^ 0x9e3779b97f4a7c15ULL, 2 * n) * (2 * p + 1)) - (int) p};
+            int dy {(int) (rand_float(seed ^ 0x9e3779b97f4a7c15ULL, 2 * n + 1) * (2 * p + 1)) - (int) p};
 
             int sx {(int) x + dx}, sy {(int) y + dy};
             bool inside {sx >= 0 && sy >= 0 && sx < (int) kti.shape_[0] && sy < (int) kti.shape_[1]};
@@ -162,8 +162,8 @@ namespace gnn
                 if (j == 0) x = v; else if (j == 1) y = v; else if (j == 3) n = v;
             }
 
-            int cx {(int) (rand_float(seed, 2 * n)     * kti.shape_[0])};
-            int cy {(int) (rand_float(seed, 2 * n + 1) * kti.shape_[1])};
+            int cx {(int) (rand_float(seed ^ 0xbf58476d1ce4e5b9ULL, 2 * n) * kti.shape_[0])};
+            int cy {(int) (rand_float(seed ^ 0xbf58476d1ce4e5b9ULL, 2 * n + 1) * kti.shape_[1])};
             int x0 {cx - (int) len / 2}, y0 {cy - (int) len / 2};
 
             if ((int) x >= x0 && (int) x < x0 + (int) len && (int) y >= y0 && (int) y < y0 + (int) len)
@@ -219,7 +219,8 @@ namespace gnn
             float a {b1 * m1_es[idx] + (1.0f - b1) * grad};
             float b {b2 * m2_es[idx] + (1.0f - b2) * grad * grad};
             m1_es[idx] = a; m2_es[idx] = b;
-            es[idx] -= rate * ((a / c1) / (sqrtf(b / c2) + eps) + wd * es[idx]);
+            es[idx] *= (1.0f - rate * wd);
+            es[idx] -= rate * ((a / c1) / (sqrtf(b / c2) + eps));
         }
 
         __device__ __forceinline__ void group_pool(size_t i, const KernelTensorInfo& kti,

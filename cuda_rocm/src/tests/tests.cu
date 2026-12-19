@@ -221,7 +221,7 @@ namespace tests
         grad_check("leaky + max pool", res_net(true), 1e-2f, 2);
     }
 
-    void test_cifar_10_res()
+void test_cifar_10_res()
     {
         const bool final_run {false};
         const unsigned int n_train {50000}, n_test {10000};
@@ -253,7 +253,7 @@ namespace tests
         gnn::Tensor to_va = to.slice(1, 45000, 5000);
 
         const unsigned int batch {64};
-        const size_t epochs {60};
+        const size_t epochs {150};
 
         std::vector<gnn::Layer> v;
         v.push_back(gnn::pad_layer(1));
@@ -263,9 +263,8 @@ namespace tests
         v.push_back(gnn::max_pool_layer(2, 2));
         stage(v, 64);
         stage(v, 128);
+        v.push_back(gnn::avg_pool_layer(4, 4));
         v.push_back(gnn::flatten_layer());
-        v.push_back(gnn::dense_layer(256));
-        v.push_back(gnn::dropout_layer(0.5f));
         v.push_back(gnn::dense_layer(classes));
 
         gnn::NN nn({32, 32, 3}, std::move(v), batch);
@@ -273,8 +272,8 @@ namespace tests
         nn.flip_ = true;
         nn.shift_ = 4;
         nn.wd_ = 1e-2f;
-        // nn.cutout_ = 8;
-        // nn.smooth_ = 0.1f;
+        nn.cutout_ = 8;
+        nn.smooth_ = 0.1f;
 
         if (!final_run)
         {
