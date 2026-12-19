@@ -101,36 +101,48 @@ namespace gnn
         {
             q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
                 size_t i {id[0]}, d_idx {}, x {}, y {}, c {}, n {};
-
                 for (size_t j {}; j < 4; ++j)
                 {
                     size_t v {i % kti.shape_[j]};
                     i /= kti.shape_[j];
-
                     d_idx += v * kti.strides_[j];
-
-                    if (j == 0) x = v;
-                    else if (j == 1) y = v;
-                    else if (j == 2) c = v;
-                    else n = v;
+                    if (j == 0) x = v; else if (j == 1) y = v; else if (j == 2) c = v; else n = v;
                 }
 
-                int dx {(int) (rand_float(seed, 2 * n) * (2 * p + 1)) - (int) p};
-                int dy {(int) (rand_float(seed, 2 * n + 1) * (2 * p + 1)) - (int) p};
+                std::uint64_t s {seed ^ 0x9e3779b97f4a7c15ULL};
+                int dx {(int) (rand_float(s, 2 * n) * (2 * p + 1)) - (int) p};
+                int dy {(int) (rand_float(s, 2 * n + 1) * (2 * p + 1)) - (int) p};
 
-                int sx {(int) x + dx};
-                int sy {(int) y + dy};
-
-                bool inside {
-                    sx >= 0 && sy >= 0 &&
-                    sx < (int) kti.shape_[0] &&
-                    sy < (int) kti.shape_[1]
-                };
+                int sx {(int) x + dx}, sy {(int) y + dy};
+                bool inside {sx >= 0 && sy >= 0 && sx < (int) kti.shape_[0] && sy < (int) kti.shape_[1]};
 
                 es[d_idx] = inside
                     ? src_es[sx * s_kti.strides_[0] + sy * s_kti.strides_[1] +
                             c * s_kti.strides_[2] + n * s_kti.strides_[3]]
                     : 0.0f;
+            });
+        }
+
+        void cutout(float* es, KernelTensorInfo kti, size_t count,
+                unsigned int len, std::uint64_t seed)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]}, idx {}, x {}, y {}, n {};
+                for (size_t j {}; j < 4; ++j)
+                {
+                    size_t v {i % kti.shape_[j]};
+                    i /= kti.shape_[j];
+                    idx += v * kti.strides_[j];
+                    if (j == 0) x = v; else if (j == 1) y = v; else if (j == 3) n = v;
+                }
+
+                std::uint64_t s {seed ^ 0xbf58476d1ce4e5b9ULL};
+                int cx {(int) (rand_float(s, 2 * n)     * kti.shape_[0])};
+                int cy {(int) (rand_float(s, 2 * n + 1) * kti.shape_[1])};
+                int x0 {cx - (int) len / 2}, y0 {cy - (int) len / 2};
+
+                if ((int) x >= x0 && (int) x < x0 + (int) len && (int) y >= y0 && (int) y < y0 + (int) len)
+                    es[idx] = 0.0f;
             });
         }
 
@@ -179,7 +191,109 @@ namespace gnn
                 float a {b1 * m1_es[idx] + (1.0f - b1) * grad};
                 float b {b2 * m2_es[idx] + (1.0f - b2) * grad * grad};
                 m1_es[idx] = a; m2_es[idx] = b;
-                es[idx] -= rate * ((a / c1) / (sycl::sqrt(b / c2) + eps) + wd * es[idx]);
+                es[idx] *= (1.0f - rate * wd);
+                es[idx] -= rate * ((a / c1) / (sycl::sqrt(b / c2) + eps));
+            });
+        }
+
+        float group_sum(sycl::nd_item<1> it, sycl::local_accessor<float, 1> sd, float v)
+        {
+            size_t tx {it.get_local_id(0)};
+            size_t wg {it.get_local_range(0)};
+            sd[tx] = v;
+            sycl::group_barrier(it.get_group());
+            for (size_t s {wg / 2}; s > 0; s >>= 1)
+            {
+                if (tx < s) sd[tx] += sd[tx + s];
+                sycl::group_barrier(it.get_group());
+            }
+            float r {sd[0]};
+            sycl::group_barrier(it.get_group());
+            return r;
+        }
+
+        void bn_stats(const float* x, float* mean, float* var, float* rmean, float* rvar,
+                unsigned int C, unsigned int S, unsigned int N, float momentum)
+        {
+            constexpr size_t wg {256};
+            unsigned int M {S * N};
+            q.submit([&](sycl::handler& h) {
+                sycl::local_accessor<float, 1> sd {sycl::range<1>(wg), h};
+                h.parallel_for(sycl::nd_range<1>(C * wg, wg), [=](sycl::nd_item<1> it) {
+                    unsigned int c {(unsigned int) it.get_group(0)};
+                    size_t tx {it.get_local_id(0)};
+
+                    float s {};
+                    for (unsigned int m {(unsigned int) tx}; m < M; m += wg)
+                        s += x[(m % S) + S * (c + C * (m / S))];
+                    float mu {group_sum(it, sd, s) / (float) M};
+
+                    float qv {};
+                    for (unsigned int m {(unsigned int) tx}; m < M; m += wg)
+                    {
+                        float d {x[(m % S) + S * (c + C * (m / S))] - mu};
+                        qv += d * d;
+                    }
+                    float v {group_sum(it, sd, qv) / (float) M};
+
+                    if (tx == 0)
+                    {
+                        mean[c] = mu;
+                        var[c] = v;
+                        rmean[c] = (1.0f - momentum) * rmean[c] + momentum * mu;
+                        rvar[c] = (1.0f - momentum) * rvar[c] + momentum * v;
+                    }
+                });
+            });
+        }
+
+        void bn_apply(float* y, const float* x, const float* gamma, const float* beta,
+                const float* mean, const float* var, unsigned int C, unsigned int S,
+                size_t count, float eps)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]};
+                unsigned int c {(unsigned int) ((i / S) % C)};
+                y[i] = gamma[c] * (x[i] - mean[c]) * sycl::rsqrt(var[c] + eps) + beta[c];
+            });
+        }
+
+        void bn_grad_params(float* ggamma, float* gbeta, const float* x, const float* dy,
+                const float* mean, const float* var, unsigned int C, unsigned int S, unsigned int N, float eps)
+        {
+            constexpr size_t wg {256};
+            unsigned int M {S * N};
+            q.submit([&](sycl::handler& h) {
+                sycl::local_accessor<float, 1> sd {sycl::range<1>(wg), h};
+                h.parallel_for(sycl::nd_range<1>(C * wg, wg), [=](sycl::nd_item<1> it) {
+                    unsigned int c {(unsigned int) it.get_group(0)};
+                    size_t tx {it.get_local_id(0)};
+                    float mu {mean[c]}, istd {sycl::rsqrt(var[c] + eps)};
+
+                    float sg {}, sb {};
+                    for (unsigned int m {(unsigned int) tx}; m < M; m += wg)
+                    {
+                        unsigned int idx {(m % S) + S * (c + C * (m / S))};
+                        sg += dy[idx] * (x[idx] - mu) * istd;
+                        sb += dy[idx];
+                    }
+                    float dg {group_sum(it, sd, sg)};
+                    float db {group_sum(it, sd, sb)};
+                    if (tx == 0) { ggamma[c] = dg; gbeta[c] = db; }
+                });
+            });
+        }
+
+        void bn_grad_in(float* dx, const float* dy, const float* x, const float* gamma,
+                const float* ggamma, const float* gbeta, const float* mean, const float* var,
+                unsigned int C, unsigned int S, size_t count, float M, float eps)
+        {
+            q.parallel_for(sycl::range<1>(count), [=](sycl::id<1> id) {
+                size_t i {id[0]};
+                unsigned int c {(unsigned int) ((i / S) % C)};
+                float istd {sycl::rsqrt(var[c] + eps)};
+                float xh {(x[i] - mean[c]) * istd};
+                dx[i] = gamma[c] * istd / M * (M * dy[i] - gbeta[c] - xh * ggamma[c]);
             });
         }
 

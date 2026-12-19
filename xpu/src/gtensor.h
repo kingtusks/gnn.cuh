@@ -16,7 +16,6 @@ namespace gnn
     inline std::uint64_t tensor_rand_seed {0x457ULL};
     constexpr size_t max_dims {5};
 
-    //in_order is to help replicate cuda
     inline sycl::queue q {sycl::property::queue::in_order()};
 
     void set_seed(std::uint64_t seed);
@@ -50,7 +49,7 @@ namespace gnn
         unsigned int dims_;
         unsigned int shape_[max_dims];
         unsigned int strides_[max_dims];
-    }; //struct KernelTensorInfo
+    };
 
     struct Tensor
     {
@@ -61,7 +60,6 @@ namespace gnn
         unsigned int strides_[max_dims] {};
         float* es_ {};
 
-        //cc, mc, ca, ma, d
         Tensor(const Tensor& other);
         Tensor(Tensor&& other) noexcept;
         Tensor& operator=(const Tensor& other);
@@ -83,6 +81,7 @@ namespace gnn
         Tensor& rand(float low = 0.0f, float high = 1.0f);
         Tensor& pad(const Tensor& src, float p_num = 0.0f, unsigned int p_size = 1);
         Tensor& random_shift(const Tensor& src, unsigned int p);
+        Tensor& cutout(unsigned int len);
         Tensor& sgd(const Tensor& g, float rate, float wd = 0.0f);
         Tensor& momentum(const Tensor& g, Tensor& v, float rate, float wd = 0.0f);
         Tensor& adam(const Tensor& g, Tensor& m1, Tensor& m2, size_t t, float b1 = 0.9f,
@@ -108,8 +107,19 @@ namespace gnn
         Tensor& conv_grad_in(const Tensor& delta, const Tensor& w, unsigned int stride = 1);
         Tensor& max_pool_grad(const Tensor& src, const Tensor& delta, size_t fx, size_t fy, size_t sx, size_t sy);
         Tensor& avg_pool_grad(const Tensor& delta, size_t fx, size_t fy, size_t sx, size_t sy);
+        Tensor& dropout(const Tensor& src, float p, std::uint64_t seed);
+        Tensor& batchnorm_train(const Tensor& in, const Tensor& gamma, const Tensor& beta,
+                Tensor& mean, Tensor& var, Tensor& rmean, Tensor& rvar,
+                float momentum, float eps);
+        Tensor& batchnorm_eval(const Tensor& in, const Tensor& gamma, const Tensor& beta,
+                const Tensor& rmean, const Tensor& rvar, float eps);
+        Tensor& batchnorm_grad_params(Tensor& gbeta, const Tensor& x, const Tensor& dy,
+                const Tensor& mean, const Tensor& var, float eps);
+        Tensor& batchnorm_grad_in(const Tensor& dy, const Tensor& x, const Tensor& gamma,
+                const Tensor& ggamma, const Tensor& gbeta,
+                const Tensor& mean, const Tensor& var, float eps);
         Tensor& flip_h();
         void info(const char* name) const;
         void print(const char* name) const;
-    }; //struct Tensor
+    };
 } //namespace gnn
