@@ -962,6 +962,13 @@ namespace gnn
         return *this;
     }
 
+    Tensor& Tensor::cutout(unsigned int len)
+    {
+        GNN_ASSERT(dims_ == 4);
+        kernels::cutout(es_, kernel_info(), count_, len, ++tensor_rand_seed);
+        return *this;
+    }
+
     Tensor& Tensor::momentum(const Tensor& g, Tensor& v, float rate, float wd)
     {
         same_structure(g);
@@ -1238,6 +1245,65 @@ namespace gnn
 
         kernels::avg_pool_grad(es_, delta.es_, kernel_info(), delta.kernel_info(),
                 count_, fx, fy, sx, sy);
+        return *this;
+    }
+
+    Tensor& Tensor::dropout(const Tensor& src, float p, std::uint64_t seed)
+    {
+        GNN_ASSERT(dims_ == src.dims_ && p >= 0.0f && p < 1.0f);
+        for (size_t i {}; i < dims_; ++i)
+            GNN_ASSERT(shape_[i] == src.shape_[i]);
+        kernels::dropout(es_, src.es_, kernel_info(), src.kernel_info(), count_, p, seed);
+        return *this;
+    }
+
+    static void bn_dims(const Tensor& t, unsigned int& C, unsigned int& S, unsigned int& N)
+    {
+        GNN_ASSERT((t.dims_ == 2 || t.dims_ == 4) && t.is_contiguous());
+        C = t.dims_ == 4 ? t.shape_[2] : t.shape_[0];
+        N = t.shape_[t.dims_ - 1];
+        S = (unsigned int) (t.count_ / ((size_t) C * N));
+    }
+
+    Tensor& Tensor::batchnorm_train(const Tensor& in, const Tensor& gamma, const Tensor& beta,
+            Tensor& mean, Tensor& var, Tensor& rmean, Tensor& rvar, float momentum, float eps)
+    {
+        unsigned int C, S, N;
+        bn_dims(in, C, S, N);
+        GNN_ASSERT(mean.count_ == C && var.count_ == C && rmean.count_ == C && rvar.count_ == C);
+        kernels::bn_stats(in.es_, mean.es_, var.es_, rmean.es_, rvar.es_, C, S, N, momentum);
+        kernels::bn_apply(es_, in.es_, gamma.es_, beta.es_, mean.es_, var.es_, C, S, count_, eps);
+        return *this;
+    }
+
+    Tensor& Tensor::batchnorm_eval(const Tensor& in, const Tensor& gamma, const Tensor& beta,
+            const Tensor& rmean, const Tensor& rvar, float eps)
+    {
+        unsigned int C, S, N;
+        bn_dims(in, C, S, N);
+        GNN_ASSERT(gamma.count_ == C && beta.count_ == C && rmean.count_ == C && rvar.count_ == C);
+        kernels::bn_apply(es_, in.es_, gamma.es_, beta.es_, rmean.es_, rvar.es_, C, S, count_, eps);
+        return *this;
+    }
+
+    Tensor& Tensor::batchnorm_grad_params(Tensor& gbeta, const Tensor& x, const Tensor& dy,
+            const Tensor& mean, const Tensor& var, float eps)
+    {
+        unsigned int C, S, N;
+        bn_dims(x, C, S, N);
+        GNN_ASSERT(dy.is_contiguous() && dy.count_ == x.count_ && count_ == C && gbeta.count_ == C);
+        kernels::bn_grad_params(es_, gbeta.es_, x.es_, dy.es_, mean.es_, var.es_, C, S, N, eps);
+        return *this;
+    }
+
+    Tensor& Tensor::batchnorm_grad_in(const Tensor& dy, const Tensor& x, const Tensor& gamma,
+            const Tensor& ggamma, const Tensor& gbeta, const Tensor& mean, const Tensor& var, float eps)
+    {
+        unsigned int C, S, N;
+        bn_dims(x, C, S, N);
+        GNN_ASSERT(is_contiguous() && count_ == x.count_ && dy.is_contiguous());
+        kernels::bn_grad_in(es_, dy.es_, x.es_, gamma.es_, ggamma.es_, gbeta.es_,
+                mean.es_, var.es_, C, S, count_, (float) S * N, eps);
         return *this;
     }
 
