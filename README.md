@@ -326,15 +326,15 @@ $$\eta_e = \tfrac{1}{2}\,\eta_0\left(1 + \cos\frac{\pi (e-1)}{E}\right)$$
 
 ### Papers
 
-- Y. LeCun, C. Cortes, C. J. C. Burges. *The MNIST database of handwritten digits.*
-- A. Krizhevsky. *Learning Multiple Layers of Features from Tiny Images.* Technical report, 2009 (CIFAR-10 and CIFAR-100).
-- S. Ioffe, C. Szegedy. *Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift.* 2015. arXiv:1502.03167
-- K. He, X. Zhang, S. Ren, J. Sun. *Deep Residual Learning for Image Recognition.* CVPR 2016. arXiv:1512.03385
-- N. Srivastava, G. Hinton, A. Krizhevsky, I. Sutskever, R. Salakhutdinov. *Dropout: A Simple Way to Prevent Neural Networks from Overfitting.* JMLR 15, 2014.
-- D. P. Kingma, J. Ba. *Adam: A Method for Stochastic Optimization.* ICLR 2015. arXiv:1412.6980
-- I. Loshchilov, F. Hutter. *Decoupled Weight Decay Regularization.* ICLR 2019. arXiv:1711.05101
-- I. Loshchilov, F. Hutter. *SGDR: Stochastic Gradient Descent with Warm Restarts.* ICLR 2017. arXiv:1608.03983
-- T. DeVries, G. W. Taylor. *Improved Regularization of Convolutional Neural Networks with Cutout.* 2017. arXiv:1708.04552
-- R. Müller, S. Kornblith, G. Hinton. *When Does Label Smoothing Help?* NeurIPS 2019. arXiv:1906.02629
-- K. Chellapilla, S. Puri, P. Simard. *High Performance Convolutional Neural Networks for Document Processing.* IWFHR 2006 (the original im2col formulation).
-- *Characterizing and Demystifying the Implicit Convolution Algorithm on Commercial Matrix-Multiplication Accelerators.* 2021. arXiv:2110.03901 (explicit versus implicit im2col).
+- Y. LeCun, C. Cortes, C. J. C. Burges. [*The MNIST database of handwritten digits.*](https://www.kaggle.com/datasets/hojjatk/mnist-dataset)
+- A. Krizhevsky. [*Learning Multiple Layers of Features from Tiny Images.*](https://www.cs.toronto.edu/~kriz/learning-features-2009-TR.pdf) Technical report, 2009 (CIFAR-10 and CIFAR-100).
+- S. Ioffe, C. Szegedy. [*Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift.*](https://arxiv.org/abs/1502.03167) 2015.
+- K. He, X. Zhang, S. Ren, J. Sun. [*Deep Residual Learning for Image Recognition.*](https://arxiv.org/abs/1512.03385) CVPR 2016.
+- N. Srivastava, G. Hinton, A. Krizhevsky, I. Sutskever, R. Salakhutdinov. [*Dropout: A Simple Way to Prevent Neural Networks from Overfitting.*](https://jmlr.org/papers/v15/srivastava14a.html) JMLR 15, 2014.
+- D. P. Kingma, J. Ba. [*Adam: A Method for Stochastic Optimization.*](https://arxiv.org/abs/1412.6980) ICLR 2015.
+- I. Loshchilov, F. Hutter. [*Decoupled Weight Decay Regularization.*](https://arxiv.org/abs/1711.05101) ICLR 2019.
+- I. Loshchilov, F. Hutter. [*SGDR: Stochastic Gradient Descent with Warm Restarts.*](https://arxiv.org/abs/1608.03983) ICLR 2017.
+- T. DeVries, G. W. Taylor. [*Improved Regularization of Convolutional Neural Networks with Cutout.*](https://arxiv.org/abs/1708.04552) 2017.
+- R. Müller, S. Kornblith, G. Hinton. [*When Does Label Smoothing Help?*](https://arxiv.org/abs/1906.02629) NeurIPS 2019.
+- K. Chellapilla, S. Puri, P. Simard. [*High Performance Convolutional Neural Networks for Document Processing.*](https://hal.archives-ouvertes.fr/inria-00112631) IWFHR 2006 (the original im2col formulation).
+- Y. Zhou, M. Yang, C. Guo, J. Leng, Y. Liang, Q. Chen, M. Guo, Y. Zhu. [*Characterizing and Demystifying the Implicit Convolution Algorithm on Commercial Matrix-Multiplication Accelerators.*](https://arxiv.org/abs/2110.03901) 2021 (explicit versus implicit im2col).
