@@ -8,14 +8,21 @@
 #include <cuda_runtime.h>
 #include <initializer_list>
 #include <vector>
+#include <stdexcept>
+#include <string>
+
 #ifndef GNN_ASSERT
 #include <cassert>
 #define GNN_ASSERT assert
 #endif //GNN_ASSERT
 
+#define GNN_CHECK(cond) \
+    do { if (!(cond)) throw std::runtime_error( \
+        std::string(__FILE__) + ":" + std::to_string(__LINE__) + ": check failed: " #cond); } while (0)
+
 namespace gnn
 {
-    inline std::uint64_t tensor_rand_seed {0x457ULL};
+    inline std::uint64_t tensor_rand_seed {0x72107ULL};
     const static size_t max_dims {5}; // 5 for now cus uh yea
 
     void cuda_check(cudaError_t err, const char* file, int line);
@@ -128,6 +135,7 @@ namespace gnn
         template <size_t N>
         __device__ float& at(const size_t (&c)[N]) const
         {
+            //device so assert instead of check
             GNN_ASSERT(N == dims_);
 
             size_t s {};
