@@ -615,10 +615,9 @@ namespace gnn
         constexpr char kMagic[8] {'G','N','N','M','O','D','E','L'};
         constexpr std::uint64_t kVersion {2};
 
-        void io_fail(const char* what)
+        [[noreturn]] void io_fail(const char* what)
         {
-            printf("gnn model file: %s\n", what);
-            exit(EXIT_FAILURE);
+            throw std::runtime_error(std::string("gnn model file: ") + what);
         }
 
         void put_u64(FILE* f, std::uint64_t v)
