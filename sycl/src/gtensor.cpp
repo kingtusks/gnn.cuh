@@ -18,7 +18,7 @@ namespace gnn
             q.wait();
             if (buf[slot]) sycl::free(buf[slot], q);
             buf[slot] = sycl::malloc_device<float>(n, q);
-            GNN_ASSERT(buf[slot]);
+            GNN_CHECK(buf[slot]);
             cap[slot] = n;
         }
         return buf[slot];
@@ -780,7 +780,7 @@ namespace gnn
             strides_[j] = strides_[j - 1] * shape_[j - 1];
 
         es_ = sycl::malloc_device<float>(count_, q);
-        GNN_ASSERT(es_);
+        GNN_CHECK(es_);
         copy_from(other);
     }
 
@@ -826,7 +826,7 @@ namespace gnn
     Tensor::Tensor(const unsigned int* shape, size_t n_dims) :
         dims_(n_dims), count_(1), es_(nullptr)
     {
-        GNN_ASSERT(n_dims > 0 && n_dims <= max_dims);
+        GNN_CHECK(n_dims > 0 && n_dims <= max_dims);
 
         for (size_t i {}; i < n_dims; ++i)
         {
@@ -839,7 +839,7 @@ namespace gnn
             strides_[j] = strides_[j - 1] * shape_[j - 1];
 
         es_ = sycl::malloc_device<float>(count_, q);
-        GNN_ASSERT(es_);
+        GNN_CHECK(es_);
     }
 
     Tensor::Tensor(std::initializer_list<unsigned int> dims) :
@@ -848,7 +848,7 @@ namespace gnn
     Tensor::Tensor(std::initializer_list<unsigned int> dims, std::initializer_list<float> data) :
         Tensor(dims)
     {
-        GNN_ASSERT(data.size() == count_);
+        GNN_CHECK(data.size() == count_);
         q.memcpy(es_, data.begin(), count_ * sizeof(float)).wait();
     }
 
@@ -862,8 +862,8 @@ namespace gnn
 
     Tensor Tensor::reshape(std::initializer_list<unsigned int> dims) const
     {
-        GNN_ASSERT(is_contiguous());
-        GNN_ASSERT(dims.size() > 0 && dims.size() <= max_dims);
+        GNN_CHECK(is_contiguous());
+        GNN_CHECK(dims.size() > 0 && dims.size() <= max_dims);
 
         Tensor t;
         t.owns_ = false;
@@ -877,7 +877,7 @@ namespace gnn
             t.shape_[i++] = d;
             t.count_ *= d;
         }
-        GNN_ASSERT(t.count_ == count_);
+        GNN_CHECK(t.count_ == count_);
 
         t.strides_[0] = 1;
         for (size_t j {}; ++j < t.dims_;)
@@ -887,7 +887,7 @@ namespace gnn
 
     Tensor Tensor::slice(unsigned int dim, unsigned int start, unsigned int len) const
     {
-        GNN_ASSERT(dim < dims_ && len > 0 && start + len <= shape_[dim]);
+        GNN_CHECK(dim < dims_ && len > 0 && start + len <= shape_[dim]);
 
         Tensor t;
         t.owns_ = false;
@@ -907,9 +907,9 @@ namespace gnn
 
     Tensor& Tensor::copy_from(const Tensor& src)
     {
-        GNN_ASSERT(dims_ == src.dims_);
+        GNN_CHECK(dims_ == src.dims_);
         for (size_t i {}; i < dims_; ++i)
-            GNN_ASSERT(shape_[i] == src.shape_[i]);
+            GNN_CHECK(shape_[i] == src.shape_[i]);
 
         kernels::copy_from(es_, src.es_, kernel_info(), src.kernel_info(), count_);
         return *this;
@@ -928,11 +928,11 @@ namespace gnn
 
     void Tensor::same_structure(const Tensor& other) const
     {
-        GNN_ASSERT(dims_ == other.dims_);
+        GNN_CHECK(dims_ == other.dims_);
         for (size_t i {}; i < dims_; ++i)
         {
-            GNN_ASSERT(shape_[i] == other.shape_[i]);
-            GNN_ASSERT(strides_[i] == other.strides_[i]);
+            GNN_CHECK(shape_[i] == other.shape_[i]);
+            GNN_CHECK(strides_[i] == other.strides_[i]);
         }
     }
 
@@ -951,9 +951,9 @@ namespace gnn
 
     Tensor& Tensor::pad(const Tensor& src, float p_num, unsigned int p_size)
     {
-        GNN_ASSERT(dims_ == src.dims_ && dims_ >= 2);
+        GNN_CHECK(dims_ == src.dims_ && dims_ >= 2);
         for (size_t j {}; j < dims_; ++j)
-            GNN_ASSERT(shape_[j] == src.shape_[j] + (j < 2 ? 2 * p_size : 0));
+            GNN_CHECK(shape_[j] == src.shape_[j] + (j < 2 ? 2 * p_size : 0));
 
         kernels::pad(es_, src.es_, kernel_info(), src.kernel_info(), count_, p_size, p_num);
         return *this;
@@ -961,10 +961,10 @@ namespace gnn
 
     Tensor& Tensor::random_shift(const Tensor& src, unsigned int p)
     {
-        GNN_ASSERT(dims_ == 4 && src.dims_ == 4);
+        GNN_CHECK(dims_ == 4 && src.dims_ == 4);
 
         for (size_t i {}; i < 4; ++i)
-            GNN_ASSERT(shape_[i] == src.shape_[i]);
+            GNN_CHECK(shape_[i] == src.shape_[i]);
 
         kernels::random_shift(es_, src.es_, kernel_info(), src.kernel_info(),
                 count_, p, ++tensor_rand_seed);
@@ -981,7 +981,7 @@ namespace gnn
 
     Tensor& Tensor::cutout(unsigned int len)
     {
-        GNN_ASSERT(dims_ == 4);
+        GNN_CHECK(dims_ == 4);
         kernels::cutout(es_, kernel_info(), count_, len, ++tensor_rand_seed);
         return *this;
     }
@@ -997,7 +997,7 @@ namespace gnn
     Tensor& Tensor::adam(const Tensor& g, Tensor& m1, Tensor& m2, size_t t,
             float b1, float b2, float rate, float eps, float wd)
     {
-        GNN_ASSERT(t > 0);
+        GNN_CHECK(t > 0);
         same_structure(g);
         same_structure(m1);
         same_structure(m2);
@@ -1012,14 +1012,14 @@ namespace gnn
 
     Tensor& Tensor::max_pool(const Tensor& src, size_t fx, size_t fy, size_t sx, size_t sy)
     {
-        GNN_ASSERT(dims_ == src.dims_ && dims_ >= 2);
-        GNN_ASSERT(sx > 0 && sy > 0 && fx > 0 && fy > 0);
-        GNN_ASSERT(src.shape_[0] >= fx && src.shape_[1] >= fy);
-        GNN_ASSERT(shape_[0] == (src.shape_[0] - fx) / sx + 1);
-        GNN_ASSERT(shape_[1] == (src.shape_[1] - fy) / sy + 1);
+        GNN_CHECK(dims_ == src.dims_ && dims_ >= 2);
+        GNN_CHECK(sx > 0 && sy > 0 && fx > 0 && fy > 0);
+        GNN_CHECK(src.shape_[0] >= fx && src.shape_[1] >= fy);
+        GNN_CHECK(shape_[0] == (src.shape_[0] - fx) / sx + 1);
+        GNN_CHECK(shape_[1] == (src.shape_[1] - fy) / sy + 1);
 
         for (size_t k {2}; k < dims_; ++k)
-            GNN_ASSERT(shape_[k] == src.shape_[k]);
+            GNN_CHECK(shape_[k] == src.shape_[k]);
 
         kernels::max_pool(es_, src.es_, kernel_info(), src.kernel_info(),
                 count_, fx, fy, sx, sy);
@@ -1029,14 +1029,14 @@ namespace gnn
 
     Tensor& Tensor::avg_pool(const Tensor& src, size_t fx, size_t fy, size_t sx, size_t sy)
     {
-        GNN_ASSERT(dims_ == src.dims_ && dims_ >= 2);
-        GNN_ASSERT(sx > 0 && sy > 0 && fx > 0 && fy > 0);
-        GNN_ASSERT(src.shape_[0] >= fx && src.shape_[1] >= fy);
-        GNN_ASSERT(shape_[0] == (src.shape_[0] - fx) / sx + 1);
-        GNN_ASSERT(shape_[1] == (src.shape_[1] - fy) / sy + 1);
+        GNN_CHECK(dims_ == src.dims_ && dims_ >= 2);
+        GNN_CHECK(sx > 0 && sy > 0 && fx > 0 && fy > 0);
+        GNN_CHECK(src.shape_[0] >= fx && src.shape_[1] >= fy);
+        GNN_CHECK(shape_[0] == (src.shape_[0] - fx) / sx + 1);
+        GNN_CHECK(shape_[1] == (src.shape_[1] - fy) / sy + 1);
 
         for (size_t k {2}; k < dims_; ++k)
-            GNN_ASSERT(shape_[k] == src.shape_[k]);
+            GNN_CHECK(shape_[k] == src.shape_[k]);
 
         kernels::avg_pool(es_, src.es_, kernel_info(), src.kernel_info(),
                 count_, fx, fy, sx, sy);
@@ -1046,8 +1046,8 @@ namespace gnn
 
     Tensor& Tensor::sum_bias(const Tensor& other)
     {
-        GNN_ASSERT(dims_ == 2 && other.dims_ == 2);
-        GNN_ASSERT(other.shape_[0] == shape_[0] && other.shape_[1] == 1);
+        GNN_CHECK(dims_ == 2 && other.dims_ == 2);
+        GNN_CHECK(other.shape_[0] == shape_[0] && other.shape_[1] == 1);
 
         kernels::sum_bias(es_, other.es_, kernel_info(), other.kernel_info(), count_);
         return *this;
@@ -1055,8 +1055,8 @@ namespace gnn
 
     Tensor& Tensor::sum_collapse(const Tensor& other)
     {
-        GNN_ASSERT(dims_ == 2 && other.dims_ == 2);
-        GNN_ASSERT(other.shape_[0] == shape_[0] && shape_[1] == 1);
+        GNN_CHECK(dims_ == 2 && other.dims_ == 2);
+        GNN_CHECK(other.shape_[0] == shape_[0] && shape_[1] == 1);
 
         kernels::sum_collapse(es_, other.es_, kernel_info(), other.kernel_info());
         return *this;
@@ -1064,9 +1064,9 @@ namespace gnn
 
     Tensor& Tensor::sum(const Tensor& other)
     {
-        GNN_ASSERT(dims_ == other.dims_);
+        GNN_CHECK(dims_ == other.dims_);
         for (size_t i {}; i < dims_; ++i)
-            GNN_ASSERT(shape_[i] == other.shape_[i]);
+            GNN_CHECK(shape_[i] == other.shape_[i]);
 
         kernels::sum(es_, other.es_, kernel_info(), other.kernel_info(), count_);
         return *this;
@@ -1081,19 +1081,19 @@ namespace gnn
 
     Tensor& Tensor::dot(const Tensor& a, const Tensor& b, bool aT, bool bT, bool naive)
     {
-        GNN_ASSERT(dims_ == 2 && a.dims_ == 2 && b.dims_ == 2);
+        GNN_CHECK(dims_ == 2 && a.dims_ == 2 && b.dims_ == 2);
 
         unsigned int m {aT ? a.shape_[1] : a.shape_[0]};
         unsigned int k {aT ? a.shape_[0] : a.shape_[1]};
         unsigned int n {bT ? b.shape_[0] : b.shape_[1]};
 
-        GNN_ASSERT(k == (bT ? b.shape_[1] : b.shape_[0]));
-        GNN_ASSERT(shape_[0] == m && shape_[1] == n);
-        GNN_ASSERT(es_ != a.es_ && es_ != b.es_);
+        GNN_CHECK(k == (bT ? b.shape_[1] : b.shape_[0]));
+        GNN_CHECK(shape_[0] == m && shape_[1] == n);
+        GNN_CHECK(es_ != a.es_ && es_ != b.es_);
 
         if (!naive)
         {
-            GNN_ASSERT(strides_[0] == 1 && a.strides_[0] == 1 && b.strides_[0] == 1);
+            GNN_CHECK(strides_[0] == 1 && a.strides_[0] == 1 && b.strides_[0] == 1);
 
             float alpha {1.0f};
             float beta {0.0f};
@@ -1156,17 +1156,17 @@ namespace gnn
 
     Tensor& Tensor::softmax()
     {
-        GNN_ASSERT(dims_ == 2);
+        GNN_CHECK(dims_ == 2);
         kernels::softmax(es_, kernel_info());
         return *this;
     }
 
     Tensor& Tensor::conv(const Tensor& in, const Tensor& w, const Tensor& b, unsigned int stride)
     {
-        GNN_ASSERT(dims_ == 4 && in.dims_ == 4 && w.dims_ == 4);
-        GNN_ASSERT(w.shape_[2] == in.shape_[2] && shape_[2] == w.shape_[3]);
-        GNN_ASSERT(shape_[3] == in.shape_[3]);
-        GNN_ASSERT(in.is_contiguous() && is_contiguous() && w.is_contiguous());
+        GNN_CHECK(dims_ == 4 && in.dims_ == 4 && w.dims_ == 4);
+        GNN_CHECK(w.shape_[2] == in.shape_[2] && shape_[2] == w.shape_[3]);
+        GNN_CHECK(shape_[3] == in.shape_[3]);
+        GNN_CHECK(in.is_contiguous() && is_contiguous() && w.is_contiguous());
 
         unsigned KX {w.shape_[0]}, KY {w.shape_[1]}, CI {w.shape_[2]}, CO {w.shape_[3]};
         unsigned K {KX * KY * CI}, OW {shape_[0]}, OH {shape_[1]};
@@ -1189,7 +1189,7 @@ namespace gnn
 
     Tensor& Tensor::conv_grad_b(const Tensor& delta)
     {
-        GNN_ASSERT(delta.dims_ == 4 && shape_[0] == delta.shape_[2]);
+        GNN_CHECK(delta.dims_ == 4 && shape_[0] == delta.shape_[2]);
 
         fill(0.0f);
         kernels::conv_grad_b(es_, delta.es_, kernel_info(), delta.kernel_info());
@@ -1198,7 +1198,7 @@ namespace gnn
 
     Tensor& Tensor::conv_grad_w(const Tensor& in, const Tensor& delta, unsigned int stride)
     {
-        GNN_ASSERT(dims_ == 4 && in.is_contiguous() && delta.is_contiguous() && is_contiguous());
+        GNN_CHECK(dims_ == 4 && in.is_contiguous() && delta.is_contiguous() && is_contiguous());
 
         unsigned KX {shape_[0]}, KY {shape_[1]}, CI {shape_[2]}, CO {shape_[3]};
         unsigned K {KX * KY * CI}, OW {delta.shape_[0]}, OH {delta.shape_[1]};
@@ -1220,7 +1220,7 @@ namespace gnn
 
     Tensor& Tensor::conv_grad_in(const Tensor& delta, const Tensor& w, unsigned int stride)
     {
-        GNN_ASSERT(dims_ == 4 && delta.is_contiguous() && w.is_contiguous() && is_contiguous());
+        GNN_CHECK(dims_ == 4 && delta.is_contiguous() && w.is_contiguous() && is_contiguous());
 
         unsigned KX {w.shape_[0]}, KY {w.shape_[1]}, CI {w.shape_[2]}, CO {w.shape_[3]};
         unsigned K {KX * KY * CI}, OW {delta.shape_[0]}, OH {delta.shape_[1]};
@@ -1245,9 +1245,9 @@ namespace gnn
     Tensor& Tensor::max_pool_grad(const Tensor& src, const Tensor& delta,
         size_t fx, size_t fy, size_t sx, size_t sy)
     {
-        GNN_ASSERT(dims_ == src.dims_ && dims_ == delta.dims_ && dims_ >= 2);
+        GNN_CHECK(dims_ == src.dims_ && dims_ == delta.dims_ && dims_ >= 2);
         for (size_t k {}; k < dims_; ++k)
-            GNN_ASSERT(shape_[k] == src.shape_[k]);
+            GNN_CHECK(shape_[k] == src.shape_[k]);
 
         fill(0.0f);
         kernels::max_pool_grad(es_, src.es_, delta.es_,
@@ -1258,7 +1258,7 @@ namespace gnn
 
     Tensor& Tensor::avg_pool_grad(const Tensor& delta, size_t fx, size_t fy, size_t sx, size_t sy)
     {
-        GNN_ASSERT(dims_ == delta.dims_ && dims_ >= 2);
+        GNN_CHECK(dims_ == delta.dims_ && dims_ >= 2);
 
         kernels::avg_pool_grad(es_, delta.es_, kernel_info(), delta.kernel_info(),
                 count_, fx, fy, sx, sy);
@@ -1267,16 +1267,16 @@ namespace gnn
 
     Tensor& Tensor::dropout(const Tensor& src, float p, std::uint64_t seed)
     {
-        GNN_ASSERT(dims_ == src.dims_ && p >= 0.0f && p < 1.0f);
+        GNN_CHECK(dims_ == src.dims_ && p >= 0.0f && p < 1.0f);
         for (size_t i {}; i < dims_; ++i)
-            GNN_ASSERT(shape_[i] == src.shape_[i]);
+            GNN_CHECK(shape_[i] == src.shape_[i]);
         kernels::dropout(es_, src.es_, kernel_info(), src.kernel_info(), count_, p, seed);
         return *this;
     }
 
     static void bn_dims(const Tensor& t, unsigned int& C, unsigned int& S, unsigned int& N)
     {
-        GNN_ASSERT((t.dims_ == 2 || t.dims_ == 4) && t.is_contiguous());
+        GNN_CHECK((t.dims_ == 2 || t.dims_ == 4) && t.is_contiguous());
         C = t.dims_ == 4 ? t.shape_[2] : t.shape_[0];
         N = t.shape_[t.dims_ - 1];
         S = (unsigned int) (t.count_ / ((size_t) C * N));
@@ -1287,7 +1287,7 @@ namespace gnn
     {
         unsigned int C, S, N;
         bn_dims(in, C, S, N);
-        GNN_ASSERT(mean.count_ == C && var.count_ == C && rmean.count_ == C && rvar.count_ == C);
+        GNN_CHECK(mean.count_ == C && var.count_ == C && rmean.count_ == C && rvar.count_ == C);
         kernels::bn_stats(in.es_, mean.es_, var.es_, rmean.es_, rvar.es_, C, S, N, momentum);
         kernels::bn_apply(es_, in.es_, gamma.es_, beta.es_, mean.es_, var.es_, C, S, count_, eps);
         return *this;
@@ -1298,7 +1298,7 @@ namespace gnn
     {
         unsigned int C, S, N;
         bn_dims(in, C, S, N);
-        GNN_ASSERT(gamma.count_ == C && beta.count_ == C && rmean.count_ == C && rvar.count_ == C);
+        GNN_CHECK(gamma.count_ == C && beta.count_ == C && rmean.count_ == C && rvar.count_ == C);
         kernels::bn_apply(es_, in.es_, gamma.es_, beta.es_, rmean.es_, rvar.es_, C, S, count_, eps);
         return *this;
     }
@@ -1308,7 +1308,7 @@ namespace gnn
     {
         unsigned int C, S, N;
         bn_dims(x, C, S, N);
-        GNN_ASSERT(dy.is_contiguous() && dy.count_ == x.count_ && count_ == C && gbeta.count_ == C);
+        GNN_CHECK(dy.is_contiguous() && dy.count_ == x.count_ && count_ == C && gbeta.count_ == C);
         kernels::bn_grad_params(es_, gbeta.es_, x.es_, dy.es_, mean.es_, var.es_, C, S, N, eps);
         return *this;
     }
@@ -1318,7 +1318,7 @@ namespace gnn
     {
         unsigned int C, S, N;
         bn_dims(x, C, S, N);
-        GNN_ASSERT(is_contiguous() && count_ == x.count_ && dy.is_contiguous());
+        GNN_CHECK(is_contiguous() && count_ == x.count_ && dy.is_contiguous());
         kernels::bn_grad_in(es_, dy.es_, x.es_, gamma.es_, ggamma.es_, gbeta.es_,
                 mean.es_, var.es_, C, S, count_, (float) S * N, eps);
         return *this;
@@ -1326,7 +1326,7 @@ namespace gnn
 
     Tensor& Tensor::flip_h()
     {
-        GNN_ASSERT(dims_ == 4 && shape_[0] >= 2);
+        GNN_CHECK(dims_ == 4 && shape_[0] >= 2);
 
         size_t count {(size_t) (shape_[0] / 2) * shape_[1] * shape_[2] * shape_[3]};
         kernels::flip_h(es_, kernel_info(), count, ++tensor_rand_seed);

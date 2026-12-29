@@ -188,33 +188,33 @@ namespace gnn
             switch (l.type_)
             {
                 case LayerType::Dense:
-                    GNN_ASSERT(cur.size() == 2);
+                    GNN_CHECK(cur.size() == 2);
                     l.w_ = Tensor({l.out_, cur[0]});
                     l.b_ = Tensor({l.out_, 1});
                     cur = {l.out_, batch};
                     break;
                 case LayerType::Conv:
-                    GNN_ASSERT(cur.size() == 4);
+                    GNN_CHECK(cur.size() == 4);
                     l.w_ = Tensor({l.kx_, l.ky_, cur[2], l.out_});
                     l.b_ = Tensor({l.out_, 1});
                     cur = {(cur[0] - l.kx_) / l.stride_ + 1, (cur[1] - l.ky_) / l.stride_ + 1, l.out_, batch};
                     break;
                 case LayerType::MaxPool:
                 case LayerType::AvgPool:
-                    GNN_ASSERT(cur.size() == 4);
+                    GNN_CHECK(cur.size() == 4);
                     cur = {(cur[0] - l.fx_) / l.sx_ + 1, (cur[1] - l.fy_) / l.sy_ + 1, cur[2], batch};
                     break;
                 case LayerType::Flatten:
-                    GNN_ASSERT(cur.size() == 4);
+                    GNN_CHECK(cur.size() == 4);
                     cur = {cur[0] * cur[1] * cur[2], batch};
                     break;
                 case LayerType::Pad:
-                    GNN_ASSERT(cur.size() == 4);
+                    GNN_CHECK(cur.size() == 4);
                     cur = {cur[0] + 2 * l.pad_, cur[1] + 2 * l.pad_, cur[2], batch};
                     break;
                 case LayerType::BatchNorm:
                 {
-                    GNN_ASSERT(cur.size() == 2 || cur.size() == 4);
+                    GNN_CHECK(cur.size() == 2 || cur.size() == 4);
                     unsigned int c {cur.size() == 4 ? cur[2] : cur[0]};
                     l.w_ = Tensor({c, 1}); l.b_ = Tensor({c, 1});
                     l.rm_ = Tensor({c, 1}); l.rv_ = Tensor({c, 1});
@@ -225,12 +225,12 @@ namespace gnn
                     break;
                 case LayerType::Add:
                 {
-                    GNN_ASSERT(l.back_ >= 1 && l.back_ <= li);
+                    GNN_CHECK(l.back_ >= 1 && l.back_ <= li);
                     l.from_ = li - l.back_;
 
-                    GNN_ASSERT(a_[l.from_].dims_ == cur.size());
+                    GNN_CHECK(a_[l.from_].dims_ == cur.size());
                     for (size_t d {}; d < cur.size(); ++d)
-                        GNN_ASSERT(a_[l.from_].shape_[d] == cur[d]);
+                        GNN_CHECK(a_[l.from_].shape_[d] == cur[d]);
 
                     break;
                 }
@@ -344,8 +344,8 @@ namespace gnn
 
     float NN::nn_cost(const Tensor& ti, const Tensor& to)
     {
-        GNN_ASSERT(ti.shape_[1] == to.shape_[1]);
-        GNN_ASSERT(to.shape_[0] == output().shape_[0]);
+        GNN_CHECK(ti.shape_[1] == to.shape_[1]);
+        GNN_CHECK(to.shape_[0] == output().shape_[0]);
 
         dc_.fill(0.0f);
         training_ = grad_check_;
@@ -360,7 +360,7 @@ namespace gnn
                     output().kernel_info(), y.kernel_info(),
                     output().count_);
         }
-        GNN_ASSERT(nb > 0);
+        GNN_CHECK(nb > 0);
         training_ = false;
 
         float c;
@@ -405,7 +405,7 @@ namespace gnn
 
     void NN::backprop(NN& g, const Tensor& ti, const Tensor& to)
     {
-        GNN_ASSERT(ti.shape_[1] == batch_ && to.shape_[1] == batch_);
+        GNN_CHECK(ti.shape_[1] == batch_ && to.shape_[1] == batch_);
         nn_load_batch(ti);
 
         if (shift_ > 0)
@@ -561,8 +561,8 @@ namespace gnn
 
     float NN::nn_test(const Tensor& ti, const Tensor& to)
     {
-        GNN_ASSERT(ti.shape_[1] == to.shape_[1]);
-        GNN_ASSERT(to.shape_[0] == output().shape_[0]);
+        GNN_CHECK(ti.shape_[1] == to.shape_[1]);
+        GNN_CHECK(to.shape_[0] == output().shape_[0]);
 
         dc_.fill(0.0f);
 
@@ -575,7 +575,7 @@ namespace gnn
             kernels::test(output().es_, y.es_, dc_.es_,
                     output().kernel_info(), y.kernel_info());
         }
-        GNN_ASSERT(nb > 0);
+        GNN_CHECK(nb > 0);
 
         float ok;
         q.memcpy(&ok, dc_.es_, sizeof(float)).wait();

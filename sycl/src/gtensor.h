@@ -6,10 +6,17 @@
 #include <cstdlib>
 #include <initializer_list>
 #include <sycl/sycl.hpp>
+#include <stdexcept>
+#include <string>
+
 #ifndef GNN_ASSERT
 #include <cassert>
 #define GNN_ASSERT assert
 #endif //GNN_ASSERT
+
+#define GNN_CHECK(cond) \
+    do { if (!(cond)) throw std::runtime_error( \
+        std::string(__FILE__) + ":" + std::to_string(__LINE__) + ": check failed: " #cond); } while (0)
 
 namespace gnn
 {
