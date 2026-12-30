@@ -6,11 +6,23 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(MKL CONFIG REQUIRED)
 
-add_executable(gnn
+add_library(gnn_lib STATIC
     src/gtensor.cpp
     src/gtensor.h
     src/gnn.cpp
     src/gnn.h
+    src/helpers/gerror.h
+)
+add_library(gnn::gnn ALIAS gnn_lib)
+
+set_target_properties(gnn_lib PROPERTIES OUTPUT_NAME gnn)
+target_include_directories(gnn_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_compile_options(gnn_lib PUBLIC -fsycl)
+target_compile_options(gnn_lib PRIVATE -Wall)
+target_link_options(gnn_lib PUBLIC -fsycl)
+target_link_libraries(gnn_lib PUBLIC MKL::MKL_SYCL)
+
+add_executable(gnn
     src/main.cpp
     src/tests/tests.cpp
     src/tests/tests.h
@@ -19,7 +31,5 @@ add_executable(gnn
     ../datasets/cifar_x/cifar_x.cpp
     ../datasets/cifar_x/cifar_x.h
 )
-
-target_compile_options(gnn PRIVATE -fsycl -Wall)
-target_link_options(gnn PRIVATE -fsycl)
-target_link_libraries(gnn PRIVATE MKL::MKL_SYCL)
+target_compile_options(gnn PRIVATE -Wall)
+target_link_libraries(gnn PRIVATE gnn::gnn)
