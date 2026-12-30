@@ -6,13 +6,33 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CUDA_STANDARD 17)
 set(CMAKE_CUDA_STANDARD_REQUIRED ON)
 
-set(CMAKE_CUDA_ARCHITECTURES native)
+if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
+    set(CMAKE_CUDA_ARCHITECTURES native)
+endif()
 
-add_executable(gnn
+find_package(CUDAToolkit REQUIRED)
+
+add_library(gnn_lib STATIC
     src/gtensor.cu
     src/gtensor.cuh
     src/gnn.cu
     src/gnn.cuh
+    src/helpers/gerror.h
+)
+add_library(gnn::gnn ALIAS gnn_lib)
+
+set_target_properties(gnn_lib PROPERTIES
+    OUTPUT_NAME gnn
+    CUDA_SEPARABLE_COMPILATION ON
+    CUDA_RESOLVE_DEVICE_SYMBOLS ON
+)
+target_include_directories(gnn_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+target_link_libraries(gnn_lib PUBLIC CUDA::cublas)
+target_compile_options(gnn_lib PRIVATE
+    $<$<COMPILE_LANGUAGE:CUDA>:--use_fast_math -Xcompiler -Wall>
+)
+
+add_executable(gnn
     src/main.cu
     src/tests/tests.cu
     src/tests/tests.cuh
@@ -21,12 +41,8 @@ add_executable(gnn
     ../datasets/cifar_x/cifar_x.cpp
     ../datasets/cifar_x/cifar_x.h
 )
-
-find_package(CUDAToolkit REQUIRED)
-target_link_libraries(gnn PRIVATE CUDA::cublas)
-
+target_link_libraries(gnn PRIVATE gnn::gnn)
 set_target_properties(gnn PROPERTIES CUDA_SEPARABLE_COMPILATION ON)
-
 target_compile_options(gnn PRIVATE
     $<$<COMPILE_LANGUAGE:CUDA>:--use_fast_math -Xcompiler -Wall>
 )
