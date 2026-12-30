@@ -8,13 +8,7 @@
 #include <cuda_runtime.h>
 #include <initializer_list>
 #include <vector>
-#include <stdexcept>
-#include <string>
 #include "helpers/gerror.h"
-
-#define GNN_CHECK(cond) \
-    do { if (!(cond)) throw std::runtime_error( \
-        std::string(__FILE__) + ":" + std::to_string(__LINE__) + ": check failed: " #cond); } while (0)
 
 namespace gnn
 {
