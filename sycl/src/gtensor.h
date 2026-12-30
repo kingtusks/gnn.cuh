@@ -20,7 +20,7 @@
 
 namespace gnn
 {
-    inline std::uint64_t tensor_rand_seed {0x457ULL};
+    inline std::uint64_t tensor_rand_seed {0x72107ULL};
     constexpr size_t max_dims {5};
 
     inline sycl::queue q {sycl::property::queue::in_order()};
