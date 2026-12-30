@@ -1,6 +1,6 @@
 #include "tests.cuh"
 #include "blocks.cuh"
-#include "../gnn.cuh"
+#include <gnn/gnn.cuh>
 
 #include <string>
 #include <vector>

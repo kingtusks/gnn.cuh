@@ -1,4 +1,4 @@
-#include "gnn.cuh"
+#include <gnn/gnn.cuh>
 #include "tests/tests.cuh"
 
 int main()

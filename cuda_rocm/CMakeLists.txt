@@ -13,11 +13,11 @@ endif()
 find_package(CUDAToolkit REQUIRED)
 
 add_library(gnn_lib STATIC
-    src/gtensor.cu
-    src/gtensor.cuh
-    src/gnn.cu
-    src/gnn.cuh
-    src/helpers/gerror.h
+    src/gnn/gtensor.cu
+    src/gnn/gtensor.cuh
+    src/gnn/gnn.cu
+    src/gnn/gnn.cuh
+    src/gnn/helpers/gerror.h
 )
 add_library(gnn::gnn ALIAS gnn_lib)
 

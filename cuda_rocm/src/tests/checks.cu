@@ -1,4 +1,4 @@
-#include "gnn.cuh"
+#include <gnn/gnn.cuh>
 #include "blocks.cuh"
 
 #include <cmath>
