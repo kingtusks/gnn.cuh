@@ -10,11 +10,7 @@
 #include <vector>
 #include <stdexcept>
 #include <string>
-
-#ifndef GNN_ASSERT
-#include <cassert>
-#define GNN_ASSERT assert
-#endif //GNN_ASSERT
+#include "helpers/gerror.h"
 
 #define GNN_CHECK(cond) \
     do { if (!(cond)) throw std::runtime_error( \

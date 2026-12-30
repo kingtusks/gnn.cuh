@@ -617,7 +617,7 @@ namespace gnn
 
         [[noreturn]] void io_fail(const char* what)
         {
-            throw std::runtime_error(std::string("gnn model file: ") + what);
+            throw Error(std::string("gnn model file: ") + what);
         }
 
         void put_u64(FILE* f, std::uint64_t v)
@@ -659,8 +659,8 @@ namespace gnn
 
     void NN::nn_save(const char* path) const
     {
-        FILE* f {fopen(path, "wb")};
-        if (!f) io_fail("could not open the file for writing");
+        File file {path, "wb"};
+        FILE* f {file.get()};
 
         fwrite(kMagic, 1, sizeof kMagic, f);
         put_u64(f, kVersion);
@@ -686,13 +686,13 @@ namespace gnn
             if (l.has_params()) { put_tensor(f, l.w_); put_tensor(f, l.b_); }
             if (l.type_ == LayerType::BatchNorm) { put_tensor(f, l.rm_); put_tensor(f, l.rv_); }
         }
-        fclose(f);
+        file.close();
     }
 
     NN NN::nn_load(const char* path, unsigned int batch)
     {
-        FILE* f {fopen(path, "rb")};
-        if (!f) io_fail("could not open the file for reading");
+        File file {path, "rb"};
+        FILE* f {file.get()};
 
         char magic[8];
         if (fread(magic, 1, sizeof magic, f) != sizeof magic || memcmp(magic, kMagic, sizeof magic) != 0)
@@ -730,7 +730,7 @@ namespace gnn
             if (l.has_params()) { get_tensor(f, l.w_); get_tensor(f, l.b_); }
             if (l.type_ == LayerType::BatchNorm) { get_tensor(f, l.rm_); get_tensor(f, l.rv_); }
         }
-        fclose(f);
+        file.close();
         return nn;
     }
 } //namespace gnn

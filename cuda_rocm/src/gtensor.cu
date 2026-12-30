@@ -2,8 +2,7 @@
 
 // voodoo magic right under ts
 #define CUBLAS_CHECK(call) do { cublasStatus_t s_ = (call); if (s_ != CUBLAS_STATUS_SUCCESS) \
-    throw std::runtime_error(std::string(__FILE__) + ":" + std::to_string(__LINE__) \
-        + ": cuBLAS error " + std::to_string((int) s_)); } while (0)
+    ::gnn::fail(__FILE__, __LINE__, "cuBLAS error " + std::to_string((int) s_)); } while (0)
 
 namespace gnn
 {
@@ -11,8 +10,7 @@ namespace gnn
     void cuda_check(cudaError_t err, const char* file, int line)
     {
         if (err != cudaSuccess)
-            throw std::runtime_error(std::string(file) + ":" + std::to_string(line)
-                + ": CUDA error: " + cudaGetErrorString(err));
+            fail(file, line, std::string("CUDA error: ") + cudaGetErrorString(err));
     }
 
     void set_seed(std::uint64_t seed)
