@@ -19,19 +19,26 @@ namespace
         if (!ok) ++failures;
     }
 
-    float rel_err(const gnn::Tensor& fd, const gnn::Tensor& bp)
+    struct Stat
+    {
+        double diff {}, scale {};
+        size_t n {};
+    };
+
+    Stat compare(const gnn::Tensor& fd, const gnn::Tensor& bp)
     {
         std::vector<float> a(fd.count_), b(bp.count_);
         CUDA_CHECK(cudaMemcpy(a.data(), fd.es_, fd.count_ * sizeof(float), cudaMemcpyDeviceToHost));
         CUDA_CHECK(cudaMemcpy(b.data(), bp.es_, bp.count_ * sizeof(float), cudaMemcpyDeviceToHost));
 
-        double diff {}, scale {};
+        Stat s {};
+        s.n = a.size();
         for (size_t i {}; i < a.size(); ++i)
         {
-            diff += std::fabs(a[i] - b[i]);
-            scale += std::fabs(b[i]);
+            s.diff += std::fabs(a[i] - b[i]);
+            s.scale += std::fabs(b[i]);
         }
-        return (float) (scale > 0 ? diff / scale : diff);
+        return s;
     }
 
     float grad_check(std::vector<gnn::Layer> layers, float eps, std::uint64_t seed, float slope = 1e-2f)
@@ -52,12 +59,27 @@ namespace
         nn.finite_diff(g1, ti, to, eps);
         nn.backprop(g2, ti, to);
 
-        float worst {};
+        struct Row { size_t layer; const char* what; Stat s; };
+        std::vector<Row> rows;
+        double total_scale {};
+        size_t total_n {};
         for (size_t i {}; i < nn.count_; ++i)
         {
             if (!nn.layers_[i].has_params()) continue;
-            worst = std::fmax(worst, rel_err(g1.layers_[i].w_, g2.layers_[i].w_));
-            worst = std::fmax(worst, rel_err(g1.layers_[i].b_, g2.layers_[i].b_));
+            rows.push_back({i, "w", compare(g1.layers_[i].w_, g2.layers_[i].w_)});
+            rows.push_back({i, "b", compare(g1.layers_[i].b_, g2.layers_[i].b_)});
+        }
+        for (const Row& r : rows) { total_scale += r.s.scale; total_n += r.s.n; }
+        double typical {total_n ? total_scale / total_n : 0.0};
+
+        float worst {};
+        for (const Row& r : rows)
+        {
+            double mean_diff {r.s.diff / r.s.n};
+            float err {(float) (typical > 0 ? mean_diff / typical : mean_diff)};
+            printf("   layer %zu %s  mean diff %.3g   mean |grad| %.3g   err %.3g\n",
+                   r.layer, r.what, mean_diff, r.s.scale / r.s.n, err);
+            worst = std::fmax(worst, err);
         }
         return worst;
     }
@@ -96,10 +118,10 @@ namespace
     void check_gradients()
     {
         expect_grad("grad: residual, smooth", grad_check(res_net(false), 1e-2f, 1, 1.0f), 1e-3f);
-        expect_grad("grad: residual, max pool 1", grad_check(res_net(true), 1e-2f, 1), 5e-2f);
-        expect_grad("grad: residual, max pool 2", grad_check(res_net(true),  1e-2f, 2), 5e-2f);
-        expect_grad("grad: batchnorm", grad_check(bn_net(), 1e-2f, 1), 5e-2f);
-        expect_grad("grad: control, no batchnorm", grad_check(plain_net(), 1e-2f, 1), 5e-2f);
+        expect_grad("grad: residual, max pool 1", grad_check(res_net(true), 1e-4f, 1), 2e-2f);
+        expect_grad("grad: residual, max pool 2", grad_check(res_net(true), 1e-4f, 2), 2e-2f);
+        expect_grad("grad: batchnorm", grad_check(bn_net(), 1e-2f, 1), 1e-3f);
+        expect_grad("grad: control, no batchnorm", grad_check(plain_net(), 1e-2f, 1), 1e-3f);
     }
 
     void check_save_load()
