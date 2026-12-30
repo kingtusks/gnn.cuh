@@ -33,3 +33,13 @@ add_executable(gnn
 )
 target_compile_options(gnn PRIVATE -Wall)
 target_link_libraries(gnn PRIVATE gnn::gnn)
+
+enable_testing()
+
+add_executable(gnn_checks src/tests/checks.cpp src/tests/blocks.h)
+target_link_libraries(gnn_checks PRIVATE gnn::gnn)
+
+add_test(NAME gnn_checks COMMAND gnn_checks)
+set_tests_properties(gnn_checks PROPERTIES
+    ENVIRONMENT "ONEAPI_DEVICE_SELECTOR=level_zero:gpu"
+)
