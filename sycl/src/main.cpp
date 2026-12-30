@@ -1,4 +1,4 @@
-#include "gnn.h"
+#include <gnn/gnn.h>
 #include "tests/tests.h"
 
 int main()

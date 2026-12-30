@@ -1,5 +1,5 @@
 #include "tests.h"
-#include "../gnn.h"
+#include <gnn/gnn.h>
 #include "blocks.cuh"
 
 #include <cmath>

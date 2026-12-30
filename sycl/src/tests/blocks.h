@@ -1,5 +1,5 @@
 #pragma once
-#include "gnn.h"
+#include <gnn/gnn.h>
 #include <vector>
 
 namespace tests

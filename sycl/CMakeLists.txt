@@ -7,11 +7,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(MKL CONFIG REQUIRED)
 
 add_library(gnn_lib STATIC
-    src/gtensor.cpp
-    src/gtensor.h
-    src/gnn.cpp
-    src/gnn.h
-    src/helpers/gerror.h
+    src/gnn/gtensor.cpp
+    src/gnn/gtensor.h
+    src/gnn/gnn.cpp
+    src/gnn/gnn.h
+    src/gnn/helpers/gerror.h
 )
 add_library(gnn::gnn ALIAS gnn_lib)
 
