@@ -46,3 +46,10 @@ set_target_properties(gnn PROPERTIES CUDA_SEPARABLE_COMPILATION ON)
 target_compile_options(gnn PRIVATE
     $<$<COMPILE_LANGUAGE:CUDA>:--use_fast_math -Xcompiler -Wall>
 )
+
+enable_testing()
+
+add_executable(gnn_checks src/tests/checks.cu src/tests/blocks.cuh)
+target_link_libraries(gnn_checks PRIVATE gnn::gnn)
+set_target_properties(gnn_checks PROPERTIES CUDA_SEPARABLE_COMPILATION ON)
+add_test(NAME gnn_checks COMMAND gnn_checks)
