@@ -96,10 +96,10 @@ namespace
     void check_gradients()
     {
         expect_grad("grad: residual, smooth", grad_check(res_net(false), 1e-2f, 1, 1.0f), 1e-3f);
-        expect_grad("grad: residual, max pool 1", grad_check(res_net(true), 1e-2f, 1), 5e-2f);
-        expect_grad("grad: residual, max pool 2", grad_check(res_net(true), 1e-2f, 2), 5e-2f);
-        expect_grad("grad: batchnorm", grad_check(bn_net(), 1e-2f, 1), 5e-2f);
-        expect_grad("grad: control, no batchnorm",grad_check(plain_net(), 1e-2f, 1), 5e-2f);
+        expect_grad("grad: residual, max pool 1", grad_check(res_net(true), 1e-4f, 1), 2e-2f);
+        expect_grad("grad: residual, max pool 2", grad_check(res_net(true), 1e-4f, 2), 2e-2f);
+        expect_grad("grad: batchnorm", grad_check(bn_net(), 1e-2f, 1), 1e-3f);
+        expect_grad("grad: control, no batchnorm", grad_check(plain_net(), 1e-2f, 1), 1e-3f);
     }
 
     void check_save_load()
