@@ -1,0 +1,160 @@
+#include "gnn.cuh"
+#include "blocks.cuh"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdint>
+#include <cstdlib>
+#include <exception>
+#include <utility>
+#include <vector>
+
+namespace
+{
+    int failures {};
+
+    void report(const char* name, bool ok, const char* detail = "")
+    {
+        printf("%-36s %s  %s\n", name, ok ? "pass" : "FAIL", detail);
+        if (!ok) ++failures;
+    }
+
+    float rel_err(const gnn::Tensor& fd, const gnn::Tensor& bp)
+    {
+        std::vector<float> a(fd.count_), b(bp.count_);
+        CUDA_CHECK(cudaMemcpy(a.data(), fd.es_, fd.count_ * sizeof(float), cudaMemcpyDeviceToHost));
+        CUDA_CHECK(cudaMemcpy(b.data(), bp.es_, bp.count_ * sizeof(float), cudaMemcpyDeviceToHost));
+
+        double diff {}, scale {};
+        for (size_t i {}; i < a.size(); ++i)
+        {
+            diff += std::fabs(a[i] - b[i]);
+            scale += std::fabs(b[i]);
+        }
+        return (float) (scale > 0 ? diff / scale : diff);
+    }
+
+    float grad_check(std::vector<gnn::Layer> layers, float eps, std::uint64_t seed, float slope = 1e-2f)
+    {
+        const unsigned int B {4};
+        gnn::set_seed(seed);
+
+        gnn::Tensor ti({64, B});
+        ti.rand(0.0f, 1.0f);
+        float lbl[] {1,0,0, 0,1,0, 0,0,1, 1,0,0};
+        gnn::Tensor to({3, B}, lbl);
+
+        gnn::NN nn({8, 8, 1}, std::move(layers), B);
+        nn.slope_ = slope;
+        nn.nn_rand_he();
+
+        gnn::NN g1 {nn}, g2 {nn};
+        nn.finite_diff(g1, ti, to, eps);
+        nn.backprop(g2, ti, to);
+
+        float worst {};
+        for (size_t i {}; i < nn.count_; ++i)
+        {
+            if (!nn.layers_[i].has_params()) continue;
+            worst = std::fmax(worst, rel_err(g1.layers_[i].w_, g2.layers_[i].w_));
+            worst = std::fmax(worst, rel_err(g1.layers_[i].b_, g2.layers_[i].b_));
+        }
+        return worst;
+    }
+
+    void expect_grad(const char* name, float err, float tol)
+    {
+        char buf[64];
+        snprintf(buf, sizeof buf, "rel err %.3g (tol %.3g)", err, tol);
+        report(name, err <= tol, buf);
+    }
+
+    std::vector<gnn::Layer> res_net(bool pool)
+    {
+        std::vector<gnn::Layer> v;
+        v.push_back(gnn::pad_layer(1));
+        v.push_back(gnn::conv_layer(2, 3, 3));
+        tests::res_block(v, 2);
+        if (pool) v.push_back(gnn::max_pool_layer(2, 2));
+        v.push_back(gnn::flatten_layer());
+        v.push_back(gnn::dense_layer(3));
+        return v;
+    }
+
+    std::vector<gnn::Layer> bn_net()
+    {
+        return {gnn::conv_layer(2, 3, 3, 1, false), gnn::batchnorm_layer(),
+                gnn::max_pool_layer(2, 2), gnn::flatten_layer(), gnn::dense_layer(3)};
+    }
+
+    std::vector<gnn::Layer> plain_net()
+    {
+        return {gnn::conv_layer(2, 3, 3), gnn::max_pool_layer(2, 2),
+                gnn::flatten_layer(), gnn::dense_layer(3)};
+    }
+
+    void check_gradients()
+    {
+        expect_grad("grad: residual, smooth", grad_check(res_net(false), 1e-2f, 1, 1.0f), 1e-3f);
+        expect_grad("grad: residual, max pool 1", grad_check(res_net(true), 1e-2f, 1), 5e-2f);
+        expect_grad("grad: residual, max pool 2", grad_check(res_net(true),  1e-2f, 2), 5e-2f);
+        expect_grad("grad: batchnorm", grad_check(bn_net(), 1e-2f, 1), 5e-2f);
+        expect_grad("grad: control, no batchnorm", grad_check(plain_net(), 1e-2f, 1), 5e-2f);
+    }
+
+    void check_save_load()
+    {
+        const unsigned int B {4};
+        gnn::set_seed(7);
+        gnn::Tensor ti({64, B});
+        ti.rand(0.0f, 1.0f);
+        float lbl[] {1,0,0, 0,1,0, 0,0,1, 1,0,0};
+        gnn::Tensor to({3, B}, lbl);
+
+        gnn::NN nn({8, 8, 1}, bn_net(), B);
+        nn.nn_rand_he();
+        float before {nn.nn_cost(ti, to)};
+
+        nn.nn_save("gnn_roundtrip.gnn");
+        gnn::NN loaded {gnn::NN::nn_load("gnn_roundtrip.gnn")};
+        float after {loaded.nn_cost(ti, to)};
+        std::remove("gnn_roundtrip.gnn");
+
+        char buf[64];
+        snprintf(buf, sizeof buf, "cost %.7g vs %.7g", before, after);
+        report("save/load round trip", std::fabs(before - after) <= 1e-6f * std::fmax(1.0f, std::fabs(before)), buf);
+    }
+
+    template <class F>
+    bool throws(F f)
+    {
+        try { f(); } catch (const std::exception&) { return true; }
+        return false;
+    }
+
+    void check_errors()
+    {
+        report("error: missing model file throws",
+               throws([] { gnn::NN::nn_load("does_not_exist.gnn"); }));
+        report("error: shape mismatch throws",
+               throws([] { gnn::Tensor a({2, 3}), b({3, 2}); a.copy_from(b); }));
+    }
+}
+
+int main()
+{
+    try
+    {
+        check_gradients();
+        check_save_load();
+        check_errors();
+    }
+    catch (const std::exception& e)
+    {
+        printf("unexpected exception: %s\n", e.what());
+        return 1;
+    }
+
+    printf("\n%s (%d failed)\n", failures ? "FAILED" : "all passed", failures);
+    return failures ? 1 : 0;
+}
