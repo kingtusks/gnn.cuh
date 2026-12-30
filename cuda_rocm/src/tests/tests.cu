@@ -1,4 +1,5 @@
 #include "tests.cuh"
+#include "blocks.cuh"
 #include "../gnn.cuh"
 
 #include <string>
@@ -135,92 +136,6 @@ namespace tests
         loaded.nn_test(vi, vo);
     }
 
-    static void res_block(std::vector<gnn::Layer>& v, unsigned int ch)
-    {
-        v.push_back(gnn::pad_layer(1));
-        v.push_back(gnn::conv_layer(ch, 3, 3, 1, false));
-        v.push_back(gnn::batchnorm_layer());
-        v.push_back(gnn::pad_layer(1));
-        v.push_back(gnn::conv_layer(ch, 3, 3, 1, false));
-        v.push_back(gnn::batchnorm_layer(false));
-        v.push_back(gnn::residual_layer(6));
-    }
-
-    static void stage(std::vector<gnn::Layer>& v, unsigned int ch)
-    {
-        v.push_back(gnn::pad_layer(1));
-        v.push_back(gnn::conv_layer(ch, 3, 3, 1, false));
-        v.push_back(gnn::batchnorm_layer());
-        res_block(v, ch);
-        v.push_back(gnn::max_pool_layer(2, 2));
-    }
-
-    static void diff_stats(const char* name, const gnn::Tensor& fd, const gnn::Tensor& bp)
-    {
-        std::vector<float> a(fd.count_), b(bp.count_);
-        CUDA_CHECK(cudaMemcpy(a.data(), fd.es_, fd.count_ * sizeof(float), cudaMemcpyDeviceToHost));
-        CUDA_CHECK(cudaMemcpy(b.data(), bp.es_, bp.count_ * sizeof(float), cudaMemcpyDeviceToHost));
-
-        float mx {}, sum {}, scale {};
-        for (size_t i {}; i < a.size(); ++i)
-        {
-            float d {fabsf(a[i] - b[i])};
-            mx = fmaxf(mx, d);
-            sum += d;
-            scale += fabsf(b[i]);
-        }
-        float n {(float) a.size()};
-        printf("  %-8s max %.3g   mean %.3g   mean |grad| %.3g\n", name, mx, sum / n, scale / n);
-    }
-
-    static void grad_check(const char* title, std::vector<gnn::Layer> layers, float eps,
-            std::uint64_t seed, float slope = 1e-2f)
-    {
-        const unsigned int B {4};
-        gnn::set_seed(seed);
-
-        gnn::Tensor ti({64, B});
-        ti.rand(0.0f, 1.0f);
-        float lbl[] {1,0,0, 0,1,0, 0,0,1, 1,0,0};
-        gnn::Tensor to({3, B}, lbl);
-
-        gnn::NN nn({8, 8, 1}, std::move(layers), B);
-        nn.slope_ = slope;
-        nn.nn_rand_he();
-
-        gnn::NN g1 {nn}, g2 {nn};
-        nn.finite_diff(g1, ti, to, eps);
-        nn.backprop(g2, ti, to);
-
-        printf("%s  (eps %g, seed %llu)\n", title, eps, (unsigned long long) seed);
-        for (size_t i {}; i < nn.count_; ++i)
-        {
-            if (!nn.layers_[i].has_params()) continue;
-            printf(" layer %zu\n", i);
-            diff_stats("w", g1.layers_[i].w_, g2.layers_[i].w_);
-            diff_stats("b", g1.layers_[i].b_, g2.layers_[i].b_);
-        }
-    }
-
-    static std::vector<gnn::Layer> res_net(bool pool)
-    {
-        std::vector<gnn::Layer> v;
-        v.push_back(gnn::pad_layer(1));
-        v.push_back(gnn::conv_layer(2, 3, 3));
-        res_block(v, 2);
-        if (pool) v.push_back(gnn::max_pool_layer(2, 2));
-        v.push_back(gnn::flatten_layer());
-        v.push_back(gnn::dense_layer(3));
-        return v;
-    }
-
-    void test_grad_res()
-    {
-        grad_check("smooth (linear, no pool)", res_net(false), 1e-2f, 1, 1.0f);
-        grad_check("leaky + max pool", res_net(true), 1e-2f, 1);
-        grad_check("leaky + max pool", res_net(true), 1e-2f, 2);
-    }
-
 void test_cifar_10_res()
     {
         const bool final_run {false};
@@ -330,24 +245,5 @@ void test_cifar_10_res()
         nn.nn_train(ti, to, epochs, 1e-3f, gnn::Optimizer::Adam);
         nn.flip_ = false;
         nn.shift_ = 0;
-    }
-
-    void test_grad_bn()
-    {
-        auto with_bn = [] {
-            return std::vector<gnn::Layer> {
-                gnn::conv_layer(2, 3, 3, 1, false), gnn::batchnorm_layer(),
-                gnn::max_pool_layer(2, 2), gnn::flatten_layer(), gnn::dense_layer(3)};
-        };
-        auto no_bn = [] {
-            return std::vector<gnn::Layer> {
-                gnn::conv_layer(2, 3, 3), gnn::max_pool_layer(2, 2),
-                gnn::flatten_layer(), gnn::dense_layer(3)};
-        };
-
-        grad_check("batchnorm", with_bn(), 1e-2f, 1);
-        grad_check("batchnorm", with_bn(), 1e-3f, 1);
-        grad_check("batchnorm", with_bn(), 1e-2f, 2);
-        grad_check("control (no batchnorm)", no_bn(), 1e-2f, 1);
     }
 }
