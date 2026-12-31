@@ -764,7 +764,11 @@ namespace gnn
     //constructors + ro5
     Tensor::~Tensor()
     {
-        if (owns_ && es_) sycl::free(es_, q);
+        if (owns_ && es_)
+        {
+            q.wait();
+            sycl::free(es_, q);
+        }
     }
 
     Tensor::Tensor(const Tensor& other) :
@@ -805,7 +809,11 @@ namespace gnn
     {
         if (this != &other)
         {
-            if (owns_ && es_) sycl::free(es_, q);
+            if (owns_ && es_)
+            {
+                q.wait();
+                sycl::free(es_, q);
+            }
 
             owns_ = other.owns_;
             dims_ = other.dims_;
