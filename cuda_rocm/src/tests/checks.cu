@@ -41,7 +41,8 @@ namespace
         return s;
     }
 
-    float grad_check(std::vector<gnn::Layer> layers, float eps, std::uint64_t seed, float slope = 1e-2f)
+    float grad_check(std::vector<gnn::Layer> layers, float eps, std::uint64_t seed,
+        float slope = 1e-2f, gnn::Loss loss = gnn::Loss::CrossEntropy)
     {
         const unsigned int B {4};
         gnn::set_seed(seed);
@@ -53,6 +54,7 @@ namespace
 
         gnn::NN nn({8, 8, 1}, std::move(layers), B);
         nn.slope_ = slope;
+        nn.loss_ = loss;
         nn.nn_rand_he();
 
         gnn::NN g1 {nn}, g2 {nn};
@@ -122,6 +124,7 @@ namespace
         expect_grad("grad: residual, max pool 2", grad_check(res_net(true), 1e-4f, 2), 2e-2f);
         expect_grad("grad: batchnorm", grad_check(bn_net(), 1e-2f, 1), 1e-3f);
         expect_grad("grad: control, no batchnorm", grad_check(plain_net(), 1e-2f, 1), 1e-3f);
+        expect_grad("grad: mse", grad_check(plain_net(), 1e-2f, 1, 1e-2f, gnn::Loss::MSE), 1e-3f);
     }
 
     void check_save_load()

@@ -28,6 +28,12 @@ namespace gnn
         Add
     };
 
+    enum class Loss
+    {
+        CrossEntropy,
+        MSE
+    };
+
     struct Layer
     {
         LayerType type_ {};
@@ -78,6 +84,9 @@ namespace gnn
         unsigned int cutout_ {};
         float smooth_ {0.0f};
         float slope_ {1e-2f};
+        Loss loss_ {Loss::CrossEntropy};
+        std::vector<NN> state_;
+        size_t t_ {};
 
         NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch);
 
