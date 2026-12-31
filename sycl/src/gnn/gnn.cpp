@@ -9,7 +9,8 @@ namespace gnn
     namespace kernels
     {
         void cost(const float* o_es, const float* y_es, float* dc_es,
-                KernelTensorInfo o_kti, KernelTensorInfo y_kti, size_t count)
+                KernelTensorInfo o_kti, KernelTensorInfo y_kti,
+                size_t count, bool mse)
         {
             constexpr size_t threads {256};
             size_t global {((count + threads - 1) / threads) * threads};
@@ -26,8 +27,9 @@ namespace gnn
                     {
                         size_t c {i % o_kti.shape_[0]};
                         size_t r {i / o_kti.shape_[0]};
-                        v = -y_es[c * y_kti.strides_[0] + r * y_kti.strides_[1]]
-                            * sycl::log(o_es[c * o_kti.strides_[0] + r * o_kti.strides_[1]] + 1e-7f);
+                        float a {o_es[c * o_kti.strides_[0] + r * o_kti.strides_[1]]};
+                        float y {y_es[c * y_kti.strides_[0] + r * y_kti.strides_[1]]};
+                        v = mse ? 0.5f * (a - y) * (a - y) : -y * sycl::log(a + 1e-7f);
                     }
                     sd[tx] = v;
                     sycl::group_barrier(it.get_group());
@@ -338,7 +340,7 @@ namespace gnn
                     break;
             }
 
-            if (i + 1 == count_) out.softmax();
+            if (i + 1 == count_) { if (loss_ == Loss::CrossEntropy) out.softmax(); }
             else if (l.activate_) out.leaky_relu(slope_);
         }
     }
@@ -359,7 +361,7 @@ namespace gnn
             Tensor y = to.slice(1, i, batch_);
             kernels::cost(output().es_, y.es_, dc_.es_,
                     output().kernel_info(), y.kernel_info(),
-                    output().count_);
+                    output().count_, loss_ == Loss::MSE);
         }
         GNN_CHECK(nb > 0);
         training_ = false;
@@ -425,7 +427,8 @@ namespace gnn
         Tensor& gout {g.output()};
         kernels::out_grad(out.es_, gout.es_, to.es_,
                 out.kernel_info(), gout.kernel_info(), to.kernel_info(),
-                out.count_, 1.0f / (float) batch_, smooth_);
+                out.count_, 1.0f / (float) batch_,
+                loss_ == Loss::MSE ? 0.0f : smooth_);
 
         for (size_t i {count_}; i > 0; --i)
         {
@@ -646,7 +649,7 @@ namespace gnn
     namespace
     {
         constexpr char kMagic[8] {'G','N','N','M','O','D','E','L'};
-        constexpr std::uint64_t kVersion {2};
+        constexpr std::uint64_t kVersion {3};
 
         [[noreturn]] void io_fail(const char* what)
         {
@@ -730,7 +733,12 @@ namespace gnn
         char magic[8];
         if (fread(magic, 1, sizeof magic, f) != sizeof magic || memcmp(magic, kMagic, sizeof magic) != 0)
             io_fail("not a gnn model file");
-        if (get_u64(f) != kVersion) io_fail("unsupported file version");
+        std::uint64_t version {get_u64(f)};
+        if (version != 2 && version != kVersion)
+            io_fail("unsupported file version");
+        std::uint64_t loss {version >= 3 ? get_u64(f) : 0};
+        if (loss > (std::uint64_t) Loss::MSE)
+            io_fail("unknown loss type");
 
         unsigned int stored_batch {(unsigned int) get_u64(f)};
 
@@ -765,7 +773,7 @@ namespace gnn
         }
 
         file.close();
-        nn.initialized_ = true;
+        nn.initialized_ = true; nn.loss_ = (Loss) loss;
         return nn;
     }
 } //namespace gnn

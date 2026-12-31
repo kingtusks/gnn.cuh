@@ -28,6 +28,12 @@ namespace gnn
         Add
     };
 
+    enum class Loss
+    {
+        CrossEntropy,
+        MSE
+    };
+
     struct Layer
     {
         LayerType type_ {};
@@ -75,6 +81,7 @@ namespace gnn
         bool grad_check_ {false};
         bool initialized_ {false};
         bool verbose_ {true};
+        Loss loss_ {Loss::CrossEntropy};
         unsigned int cutout_ {};
         float smooth_ {0.0f};
         float slope_ {1e-2f};
