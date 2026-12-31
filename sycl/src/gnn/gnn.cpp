@@ -552,7 +552,7 @@ namespace gnn
                         nn_adam(g, m1, m2, ++t, r); break;
                 }
             }
-            if (e % e_print == 0)
+            if (verbose_ && e % e_print == 0)
             {
                 printf("%zu: cost: %f\n", e, nn_cost(ti, to));
                 if (vi) nn_test(*vi, *vo);
@@ -582,7 +582,7 @@ namespace gnn
         q.memcpy(&ok, dc_.es_, sizeof(float)).wait();
         size_t total {nb * batch_};
         float acc {100.0f * ok / (float) total};
-        printf("accuracy: %.2f%% (%d / %zu)\n", acc, (int) ok, total);
+        if (verbose_) printf("accuracy: %.2f%% (%d / %zu)\n", acc, (int) ok, total);
         return acc;
     }
 

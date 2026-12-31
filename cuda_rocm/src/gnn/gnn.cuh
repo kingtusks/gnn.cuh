@@ -75,6 +75,7 @@ namespace gnn
         bool training_ {false};
         bool grad_check_ {false};
         bool initialized_ {false};
+        bool verbose_ {true};
         unsigned int cutout_ {};
         float smooth_ {0.0f};
         float slope_ {1e-2f};
