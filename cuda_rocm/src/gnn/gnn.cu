@@ -533,23 +533,11 @@ namespace gnn
     {
         if (!initialized_) nn_rand_he();
 
+        if (state_.empty()) nn_init_state();
         std::vector<NN> s {std::move(state_)};
         state_.clear();
-        NN g {*this};
 
-        if (s.empty())
-        {
-            auto slim = [](NN& n) { n.a_.clear(); n.stage_ = Tensor(); n.fl_ = Tensor(); };
-            s.reserve(3);
-            for (int i {}; i < 3; ++i)
-            {
-                NN z {*this};
-                slim(z);
-                z.nn_fill(0.0f);
-                s.push_back(std::move(z));
-            }
-            t_ = 0;
-        }
+        NN g {*this};
         NN& v {s[0]};
         NN& m1 {s[1]};
         NN& m2 {s[2]};
@@ -658,7 +646,7 @@ namespace gnn
     namespace
     {
         constexpr char kMagic[8] {'G','N','N','M','O','D','E','L'};
-        constexpr std::uint64_t kVersion {3};
+        constexpr std::uint64_t kVersion {4};
 
         [[noreturn]] void io_fail(const char* what)
         {
@@ -702,7 +690,25 @@ namespace gnn
         }
     } //anonymous namespace
 
-    void NN::nn_save(const char* path) const
+    void NN::nn_init_state()
+    {
+        state_.clear();
+        auto slim = [](NN& n) { n.a_.clear(); n.stage_ = Tensor(); n.fl_ = Tensor(); };
+
+        std::vector<NN> s;
+        s.reserve(3);
+        for (int i {}; i < 3; ++i)
+        {
+            NN z {*this};
+            slim(z);
+            z.nn_fill(0.0f);
+            s.push_back(std::move(z));
+        }
+        state_ = std::move(s);
+        t_ = 0;
+    }
+
+    void NN::nn_save(const char* path, bool with_state) const
     {
         File file {path, "wb"};
         FILE* f {file.get()};
@@ -732,6 +738,17 @@ namespace gnn
             if (l.has_params()) { put_tensor(f, l.w_); put_tensor(f, l.b_); }
             if (l.type_ == LayerType::BatchNorm) { put_tensor(f, l.rm_); put_tensor(f, l.rv_); }
         }
+
+        const bool has_state {with_state && !state_.empty()};
+        put_u64(f, has_state ? 1 : 0);
+        if (has_state)
+        {
+            put_u64(f, t_);
+            for (const NN& s : state_)
+                for (const Layer& l : s.layers_)
+                    if (l.has_params()) { put_tensor(f, l.w_); put_tensor(f, l.b_); }
+        }
+
         file.close();
     }
 
@@ -744,7 +761,7 @@ namespace gnn
         if (fread(magic, 1, sizeof magic, f) != sizeof magic || memcmp(magic, kMagic, sizeof magic) != 0)
             io_fail("not a gnn model file");
         std::uint64_t version {get_u64(f)};
-        if (version != 2 && version != kVersion)
+        if (version < 2 || version > kVersion)
             io_fail("unsupported file version");
         std::uint64_t loss {version >= 3 ? get_u64(f) : 0};
         if (loss > (std::uint64_t) Loss::MSE)
@@ -765,9 +782,9 @@ namespace gnn
             if (type > (std::uint64_t) LayerType::Add) io_fail("unknown layer type");
             l.type_ = (LayerType) type;
             l.out_ = (unsigned int) get_u64(f);
-            l.kx_ = (unsigned int) get_u64(f);  l.ky_ = (unsigned int) get_u64(f);  l.stride_ = (unsigned int) get_u64(f);
-            l.fx_ = (unsigned int) get_u64(f);  l.fy_ = (unsigned int) get_u64(f);
-            l.sx_ = (unsigned int) get_u64(f);  l.sy_ = (unsigned int) get_u64(f);
+            l.kx_ = (unsigned int) get_u64(f); l.ky_ = (unsigned int) get_u64(f); l.stride_ = (unsigned int) get_u64(f);
+            l.fx_ = (unsigned int) get_u64(f); l.fy_ = (unsigned int) get_u64(f);
+            l.sx_ = (unsigned int) get_u64(f); l.sy_ = (unsigned int) get_u64(f);
             l.pad_ = (unsigned int) get_u64(f);
             l.back_ = (unsigned int) get_u64(f);
             l.activate_ = get_u64(f) != 0;
@@ -780,6 +797,15 @@ namespace gnn
         {
             if (l.has_params()) { get_tensor(f, l.w_); get_tensor(f, l.b_); }
             if (l.type_ == LayerType::BatchNorm) { get_tensor(f, l.rm_); get_tensor(f, l.rv_); }
+        }
+
+        if (version >= 4 && get_u64(f) != 0)
+        {
+            nn.nn_init_state();
+            nn.t_ = get_u64(f);
+            for (NN& s : nn.state_)
+                for (Layer& l : s.layers_)
+                    if (l.has_params()) { get_tensor(f, l.w_); get_tensor(f, l.b_); }
         }
 
         file.close();
