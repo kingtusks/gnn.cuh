@@ -83,7 +83,7 @@ project(myapp LANGUAGES CXX CUDA)
 
 include(FetchContent)
 FetchContent_Declare(gnn
-    GIT_REPOSITORY https://github.com/<you>/gnn
+    GIT_REPOSITORY https://github.com/kingtusks/gnn.cuh
     GIT_TAG v0.1.0
     SOURCE_SUBDIR cuda_rocm)
 FetchContent_MakeAvailable(gnn)
