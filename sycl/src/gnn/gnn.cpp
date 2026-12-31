@@ -530,7 +530,17 @@ namespace gnn
         if (!initialized_) nn_rand_he();
 
         NN g {*this};
-        NN v {*this}, m1 {*this}, m2 {*this};
+
+        auto slim = [](NN& n) {
+            n.a_.clear();
+            n.stage_ = Tensor();
+            n.fl_ = Tensor();
+        };
+
+        NN v {*this}; slim(v);
+        NN m1 {*this}; slim(m1);
+        NN m2 {*this}; slim(m2);
+
         v.nn_fill(0.0f);
         m1.nn_fill(0.0f);
         m2.nn_fill(0.0f);
