@@ -1,6 +1,6 @@
 # gnn
 
-A neural network library written from scratch in CUDA C++ (with a matching SYCL port). It has a strided GPU tensor type, dense and convolutional layers, batch normalization, dropout, residual connections, three optimizers, data augmentation, and model save/load. It trains MNIST, CIFAR-10 and CIFAR-100 classifiers end to end.
+A neural network library written from scratch in CUDA C++ (with a matching SYCL port). It has a strided GPU tensor type, dense and convolutional layers, batch normalization, dropout, residual connections, cross-entropy and mean squared error losses, three optimizers, data augmentation, and resumable model save/load. It trains MNIST, CIFAR-10 and CIFAR-100 classifiers end to end.
 
 The only dependencies are the CUDA toolkit with cuBLAS (CUDA build) or Intel oneAPI with oneMKL (SYCL build). There is no autograd: every layer has a hand-written forward and backward pass, checked against finite differences.
 
@@ -15,6 +15,7 @@ The only dependencies are the CUDA toolkit with cuBLAS (CUDA build) or Intel one
 - [API overview](#api-overview)
 - [Error handling](#error-handling)
 - [How it works](#how-it-works)
+- [Model files](#model-files)
 - [Testing](#testing)
 - [Limitations](#limitations)
 - [References](#references)
@@ -42,15 +43,16 @@ The only dependencies are the CUDA toolkit with cuBLAS (CUDA build) or Intel one
 | Dropout | `dropout_layer(p)` | inverted dropout, no mask is stored |
 | Residual add | `residual_layer(back)` | adds the activation `back` layers earlier, then optionally activates |
 
-The final layer is always followed by softmax with cross-entropy loss. Hidden layers use leaky ReLU when their `activate` flag is set.
+With the default cross-entropy loss, the final layer is followed by softmax. With `Loss::MSE`, its raw values are the output. Hidden layers use leaky ReLU when their `activate` flag is set.
 
 **Training**
+- Losses: cross-entropy (classification) and mean squared error (regression).
 - Optimizers: SGD, SGD with momentum, Adam. Weight decay is decoupled (AdamW style for Adam) and is not applied to biases or batch norm parameters.
 - Cosine learning-rate decay.
 - Augmentation (training only): random horizontal flip, random shift (pad-and-crop), cutout.
 - Label smoothing.
 - Optional validation accuracy during training.
-- `nn_save` / `nn_load` store the architecture along with the weights, so a loaded model rebuilds itself.
+- `nn_save` / `nn_load` store the architecture along with the weights, so a loaded model rebuilds itself. Optimizer state can be saved too, so training can resume.
 
 **Backends**
 - `cuda_rocm/`: CUDA with cuBLAS.
@@ -83,7 +85,7 @@ project(myapp LANGUAGES CXX CUDA)
 
 include(FetchContent)
 FetchContent_Declare(gnn
-    GIT_REPOSITORY https://github.com/kingtusks/gnn.cuh
+    GIT_REPOSITORY https://github.com/<you>/gnn
     GIT_TAG v0.1.0
     SOURCE_SUBDIR cuda_rocm)
 FetchContent_MakeAvailable(gnn)
@@ -252,6 +254,31 @@ gnn::NN loaded {gnn::NN::nn_load("model.gnn")};          // same architecture an
 gnn::NN single {gnn::NN::nn_load("model.gnn", 1)};       // same weights, batch size 1
 ```
 
+Getting predictions:
+
+```cpp
+gnn::Tensor probs {loaded.nn_predict(vi)};              // {classes, N}
+```
+
+Resuming training. Pass `true` to `nn_save` to also store the optimizer's buffers:
+
+```cpp
+nn.nn_save("checkpoint.gnn", true);
+gnn::NN resumed {gnn::NN::nn_load("checkpoint.gnn")};
+resumed.nn_train(ti, to, 5, 1e-4f, gnn::Optimizer::Adam);   // use the same optimizer as before
+```
+
+With Adam, a checkpoint is about three times the size of a plain model file.
+
+Regression. Set the loss before training, and `nn_predict` then returns raw values:
+
+```cpp
+gnn::NN reg({1}, {gnn::dense_layer(16), gnn::dense_layer(1)}, 32);
+reg.loss_ = gnn::Loss::MSE;
+reg.nn_train(ti, to, 500, 1e-3f, gnn::Optimizer::Adam);   // ti, to: {1, N}
+gnn::Tensor out {reg.nn_predict(ti)};
+```
+
 ## API overview
 
 **`Tensor`** (`gtensor.cuh`)
@@ -277,13 +304,17 @@ Most operations return `Tensor&` so they chain, and write into the tensor they a
 | Member | Purpose |
 |---|---|
 | `NN(in_shape, layers, batch)` | builds the network and allocates every activation |
-| `nn_train(ti, to, epochs, rate, optimizer, ...)` | trains, re-initializing the weights first |
-| `nn_test(ti, to)` | prints and returns accuracy in percent |
-| `nn_cost(ti, to)` | mean cross-entropy over the set |
+| `nn_train(ti, to, epochs, rate, optimizer, ...)` | trains; initializes the weights only if the network has none yet |
+| `nn_rand_he()` | resets the weights to a fresh random initialization |
+| `nn_predict(ti)` | takes `{features, N}` and returns `{outputs, N}`: probabilities, or raw values with MSE |
+| `nn_test(ti, to)` | prints and returns classification accuracy in percent |
+| `nn_cost(ti, to)` | mean loss over the set |
 | `nn_infer(ti)` | prints the output probabilities per batch |
 | `backprop`, `finite_diff` | one gradient step's worth of gradients, and a numerical check of them |
-| `nn_save(path)`, `NN::nn_load(path, batch)` | model files |
+| `nn_save(path, with_state)`, `NN::nn_load(path, batch)` | model files, optionally with optimizer state |
+| `loss_` | `Loss::CrossEntropy` (default) or `Loss::MSE` |
 | `flip_`, `shift_`, `cutout_`, `smooth_`, `wd_` | training options |
+| `verbose_` | set to `false` to silence training progress and `nn_test` output |
 
 ## Error handling
 
@@ -331,6 +362,12 @@ $$L = -\frac{1}{B}\sum_{n}\sum_{c} y_{c}\,\ln(a_{c} + \epsilon), \qquad \frac{\p
 
 With label smoothing the targets become $y' = (1 - \varepsilon)\,y + \varepsilon / K$ for $K$ classes.
 
+Mean squared error skips softmax, so $a = z$:
+
+$$L = \frac{1}{B}\sum_{n}\sum_{c} \tfrac{1}{2}\,(a_{c} - y_{c})^2, \qquad \frac{\partial L}{\partial z} = \frac{1}{B}\,(a - y)$$
+
+Both losses have the same output gradient. Label smoothing is ignored with MSE.
+
 ### Batch normalization
 
 For each channel, over all $M$ values that belong to it (batch times spatial positions):
@@ -361,6 +398,10 @@ The learning rate follows cosine decay over the epochs:
 
 $$\eta_e = \tfrac{1}{2}\,\eta_0\left(1 + \cos\frac{\pi (e-1)}{E}\right)$$
 
+## Model files
+
+The current format is version 4. Files from versions 2 and 3 still load. They carry no optimizer state, and version 2 files use cross-entropy.
+
 ## Testing
 
 ```bash
@@ -370,7 +411,7 @@ cd cuda_rocm     # or sycl
 
 This builds and runs `gnn_checks` through `ctest`. The checks use random inputs, so they need no datasets:
 
-- **Gradient checks** for residual, batch norm and plain convolutional networks, comparing `backprop` with `finite_diff`. Each parameter tensor's mean error is divided by the mean gradient size across the whole network, because some gradients are exactly zero (a convolution bias followed by batch norm, for example).
+- **Gradient checks** for residual, batch norm and plain convolutional networks, comparing `backprop` with `finite_diff`, including one with the MSE loss. Each parameter tensor's mean error is divided by the mean gradient size across the whole network, because some gradients are exactly zero (a convolution bias followed by batch norm, for example).
 - **Save/load round trip:** a loaded model must give the same cost.
 - **Error handling:** a missing model file and a shape mismatch must throw.
 
@@ -380,14 +421,14 @@ Leaky ReLU and max pooling have kinks, where finite differences stop matching th
 
 ## Limitations
 
-- Classification only: the last layer is always softmax with cross-entropy.
+- Two losses only: cross-entropy and mean squared error.
 - Float32 only, at most 5 tensor dimensions, and single GPU.
 - Checks inside device code are still `assert`s.
 - `find_package` and `FetchContent` are set up for the CUDA build only.
 - Single-threaded use only: the cuBLAS handle, scratch buffers and random seed are global.
-- `nn_train` re-initializes the weights on every call, so a loaded model cannot be fine-tuned without a change.
-- Training and evaluation skip the last partial batch.
-- `nn_train` makes four full copies of the network for the gradient and optimizer state, activations included, which is wasteful for large networks.
+- The cosine schedule restarts on each `nn_train` call. The optimizer choice and training options (augmentation, weight decay, smoothing) are not saved in model files.
+- `nn_train`, `nn_test` and `nn_cost` skip the last partial batch. `nn_predict` does not.
+- Training holds a full copy of the network for gradients, plus three parameter-sized copies for optimizer state that stay allocated afterwards, whichever optimizer is used.
 - Convolution requires contiguous tensors and "valid" padding. For "same" convolutions, add a `pad_layer` before it.
 - Some backward kernels use float `atomicAdd`, so gradients differ in the last bits between runs.
 - The residual `Add` layer needs matching shapes, so a stage change (more channels, lower resolution) cannot sit inside a residual block yet. A projection shortcut would fix that.
