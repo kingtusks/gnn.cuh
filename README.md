@@ -8,14 +8,17 @@ The only dependencies are the CUDA toolkit with cuBLAS (CUDA build) or Intel one
 
 - [Features](#features)
 - [Results](#results)
+- [Using gnn in your project](#using-gnn-in-your-project)
 - [Project layout](#project-layout)
 - [Build and run](#build-and-run)
 - [Quick start](#quick-start)
 - [API overview](#api-overview)
+- [Error handling](#error-handling)
 - [How it works](#how-it-works)
 - [Testing](#testing)
 - [Limitations](#limitations)
 - [References](#references)
+- [License](#license)
 
 ## Features
 
@@ -51,7 +54,7 @@ The final layer is always followed by softmax with cross-entropy loss. Hidden la
 
 **Backends**
 - `cuda_rocm/`: CUDA with cuBLAS.
-- `sycl/`: SYCL with oneMKL, same file structure and function names. A model saved by one build loads in the other.
+- `sycl/`: SYCL with oneMKL, same file structure and function names, and the same model file format.
 
 ## Results
 
@@ -66,49 +69,95 @@ Numbers from my runs. "Test" means the 10,000-image test set, "val" means 5,000 
 
 The 91.5% figure is a validation number, so it should not be compared directly with the test-set rows. The 90.0% row was also chosen while watching the test set, which makes it slightly optimistic.
 
+## Using gnn in your project
+
+These steps are for the CUDA build. Your sources that include gnn must be `.cu` files, and your project must enable the `CUDA` language. CMake 3.24 or newer is required.
+
+### FetchContent
+
+CMake downloads the tagged source and builds it with your project:
+
+```cmake
+cmake_minimum_required(VERSION 3.24)
+project(myapp LANGUAGES CXX CUDA)
+
+include(FetchContent)
+FetchContent_Declare(gnn
+    GIT_REPOSITORY https://github.com/<you>/gnn
+    GIT_TAG v0.1.0
+    SOURCE_SUBDIR cuda_rocm)
+FetchContent_MakeAvailable(gnn)
+
+add_executable(myapp main.cu)
+target_link_libraries(myapp PRIVATE gnn::gnn)
+```
+
+### find_package
+
+Install gnn once:
+
+```bash
+cd cuda_rocm
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+cmake --install build --prefix /path/to/gnn-install
+```
+
+Then in your project, and configure it with `-DCMAKE_PREFIX_PATH=/path/to/gnn-install`:
+
+```cmake
+find_package(gnn 0.1 REQUIRED)
+target_link_libraries(myapp PRIVATE gnn::gnn)
+```
+
+In both cases the header is `#include <gnn/gnn.cuh>`.
+
 ## Project layout
 
 ```
 gnn/
   cuda_rocm/
     CMakeLists.txt
-    run.sh
+    run.sh  test.sh
+    cmake/gnnConfig.cmake        used by find_package
     src/
-      gtensor.cuh   gtensor.cu    Tensor, GPU kernels, cuBLAS calls
-      gnn.cuh       gnn.cu        Layer, NN, training, save/load
-      main.cu
-      tests/tests.cuh  tests.cu   experiments and gradient checks
-  sycl/
-    CMakeLists.txt
-    run.sh
-    src/            same file names with .h and .cpp extensions
+      gnn/                       the library
+        gtensor.cuh  gtensor.cu  Tensor, GPU kernels, cuBLAS calls
+        gnn.cuh      gnn.cu      Layer, NN, training, save/load
+        helpers/gerror.h         error types and checks
+      main.cu                    picks which experiment to run
+      tests/
+        tests.cuh    tests.cu    training experiments
+        checks.cu                automated checks run by ctest
+        blocks.cuh               residual block helpers
+  sycl/                          same layout with .h and .cpp extensions
   datasets/
-    mnist/          mnist.h  mnist.cpp  data/
-    cifar_x/        cifar_x.h  cifar_x.cpp  data/cifar_10  data/cifar_100
+    mnist/    mnist.h    mnist.cpp    data/
+    cifar_x/  cifar_x.h  cifar_x.cpp  data/cifar_10  data/cifar_100
+  LICENSE
+  CHANGELOG.md
 ```
 
 ## Build and run
 
 ### CUDA
 
-Requirements: CUDA toolkit (12.x tested), cuBLAS, CMake 3.24 or newer, a C++17 compiler.
+Requirements: CUDA toolkit (12.x tested) with cuBLAS, CMake 3.24 or newer, a C++17 compiler.
 
 ```bash
 cd cuda_rocm
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build
+cmake --build build -j
 ./build/gnn
 ```
 
-or just `./run.sh`, which builds and runs.
+or `./run.sh`. This builds the library, the experiment program `gnn` (edit `src/main.cu` to choose an experiment) and the checks. The last two are only built when this repository is the top-level project.
 
-Set the GPU architecture explicitly in `CMakeLists.txt` instead of `native`, because `native` asks the driver and fails when the driver is broken:
+The GPU architecture defaults to `native`. To target a specific card, pass its compute capability:
 
-```cmake
-set(CMAKE_CUDA_ARCHITECTURES 61)   # 61 = Pascal (GTX 1060). Use your card's compute capability.
+```bash
+cmake -S . -B build -DCMAKE_CUDA_ARCHITECTURES=61   # 61 = Pascal (GTX 1060)
 ```
-
-Shape and dimension checks use `GNN_ASSERT`, which is `assert`. It is compiled out in Release builds. Use `-DCMAKE_BUILD_TYPE=Debug` while developing.
 
 ### SYCL
 
@@ -118,11 +167,11 @@ Requirements: Intel oneAPI DPC++ compiler (`icpx`) and oneMKL.
 cd sycl
 source /opt/intel/oneapi/setvars.sh
 cmake -S . -B build -DCMAKE_CXX_COMPILER=icpx -DCMAKE_BUILD_TYPE=Release
-cmake --build build
+cmake --build build -j
 ONEAPI_DEVICE_SELECTOR=level_zero:gpu ./build/gnn
 ```
 
-The queue is in-order, which matches CUDA's default stream. `sycl-ls` lists the devices SYCL can see, and `ONEAPI_DEVICE_SELECTOR` picks one (for example `opencl:cpu` to run on the CPU as a reference).
+The queue is in-order, which matches CUDA's default stream. `sycl-ls` lists the devices SYCL can see, and `ONEAPI_DEVICE_SELECTOR` picks one.
 
 ### Datasets
 
@@ -137,7 +186,7 @@ Paths in the code are relative to the directory the binary runs from, which is `
 ## Quick start
 
 ```cpp
-#include "gnn.cuh"
+#include <gnn/gnn.cuh>
 
 int main()
 {
@@ -236,6 +285,22 @@ Most operations return `Tensor&` so they chain, and write into the tensor they a
 | `nn_save(path)`, `NN::nn_load(path, batch)` | model files |
 | `flip_`, `shift_`, `cutout_`, `smooth_`, `wd_` | training options |
 
+## Error handling
+
+Failures throw exceptions derived from `std::runtime_error` instead of ending the process. This covers CUDA and cuBLAS errors, unreadable or mismatched model files, and shape checks on the host. The checks stay on in Release builds.
+
+```cpp
+try
+{
+    gnn::NN nn {gnn::NN::nn_load("model.gnn")};
+    nn.nn_test(vi, vo);
+}
+catch (const std::exception& e)
+{
+    printf("%s\n", e.what());
+}
+```
+
 ## How it works
 
 ### Memory layout
@@ -298,18 +363,28 @@ $$\eta_e = \tfrac{1}{2}\,\eta_0\left(1 + \cos\frac{\pi (e-1)}{E}\right)$$
 
 ## Testing
 
-`tests/tests.cu` holds the experiments and the gradient checks.
+```bash
+cd cuda_rocm     # or sycl
+./test.sh
+```
 
-- **Gradient checks.** `finite_diff` perturbs every parameter and compares the numerical gradient against `backprop`. In float32, relative errors around $10^{-3}$ to $10^{-4}$ mean the two agree, and the error shrinks as the step size shrinks. A smooth network (identity activation, no max pooling) removes the leaky ReLU and max-pool kinks, which makes it the cleanest test. Dropout cannot be checked this way because its mask changes on every forward pass.
-- **Batch norm needs matching modes.** The cost used by `finite_diff` runs in training mode, the same as `backprop`. Evaluating in eval mode would compare two different functions.
-- **Cross-backend check.** Train in one build, save, and load the file in the other. Both should report the same accuracy on the same images.
-- **End-to-end runs.** XOR, dense and convolutional MNIST, and CIFAR-10 and CIFAR-100 networks.
+This builds and runs `gnn_checks` through `ctest`. The checks use random inputs, so they need no datasets:
+
+- **Gradient checks** for residual, batch norm and plain convolutional networks, comparing `backprop` with `finite_diff`. Each parameter tensor's mean error is divided by the mean gradient size across the whole network, because some gradients are exactly zero (a convolution bias followed by batch norm, for example).
+- **Save/load round trip:** a loaded model must give the same cost.
+- **Error handling:** a missing model file and a shape mismatch must throw.
+
+Leaky ReLU and max pooling have kinks, where finite differences stop matching the true gradient. The networks that combine them with a residual connection therefore use a smaller step ($10^{-4}$ instead of $10^{-2}$). Dropout is not gradient-checked, because its mask changes on every forward pass.
+
+`src/tests/tests.cu` holds the longer experiments: XOR, MNIST, CIFAR-10 and CIFAR-100.
 
 ## Limitations
 
 - Classification only: the last layer is always softmax with cross-entropy.
 - Float32 only, at most 5 tensor dimensions, and single GPU.
-- Shape checks are `assert`s and disappear in Release builds.
+- Checks inside device code are still `assert`s.
+- `find_package` and `FetchContent` are set up for the CUDA build only.
+- Single-threaded use only: the cuBLAS handle, scratch buffers and random seed are global.
 - `nn_train` re-initializes the weights on every call, so a loaded model cannot be fine-tuned without a change.
 - Training and evaluation skip the last partial batch.
 - `nn_train` makes four full copies of the network for the gradient and optimizer state, activations included, which is wasteful for large networks.
@@ -326,7 +401,7 @@ $$\eta_e = \tfrac{1}{2}\,\eta_0\left(1 + \cos\frac{\pi (e-1)}{E}\right)$$
 
 ### Papers
 
-- Y. LeCun, C. Cortes, C. J. C. Burges. [*The MNIST database of handwritten digits.*](https://www.kaggle.com/datasets/hojjatk/mnist-dataset)
+- Y. LeCun, C. Cortes, C. J. C. Burges. [*The MNIST database of handwritten digits.*](http://yann.lecun.com/exdb/mnist/)
 - A. Krizhevsky. [*Learning Multiple Layers of Features from Tiny Images.*](https://www.cs.toronto.edu/~kriz/learning-features-2009-TR.pdf) Technical report, 2009 (CIFAR-10 and CIFAR-100).
 - S. Ioffe, C. Szegedy. [*Batch Normalization: Accelerating Deep Network Training by Reducing Internal Covariate Shift.*](https://arxiv.org/abs/1502.03167) 2015.
 - K. He, X. Zhang, S. Ren, J. Sun. [*Deep Residual Learning for Image Recognition.*](https://arxiv.org/abs/1512.03385) CVPR 2016.
@@ -338,3 +413,7 @@ $$\eta_e = \tfrac{1}{2}\,\eta_0\left(1 + \cos\frac{\pi (e-1)}{E}\right)$$
 - R. Müller, S. Kornblith, G. Hinton. [*When Does Label Smoothing Help?*](https://arxiv.org/abs/1906.02629) NeurIPS 2019.
 - K. Chellapilla, S. Puri, P. Simard. [*High Performance Convolutional Neural Networks for Document Processing.*](https://hal.archives-ouvertes.fr/inria-00112631) IWFHR 2006 (the original im2col formulation).
 - Y. Zhou, M. Yang, C. Guo, J. Leng, Y. Liang, Q. Chen, M. Guo, Y. Zhu. [*Characterizing and Demystifying the Implicit Convolution Algorithm on Commercial Matrix-Multiplication Accelerators.*](https://arxiv.org/abs/2110.03901) 2021 (explicit versus implicit im2col).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
