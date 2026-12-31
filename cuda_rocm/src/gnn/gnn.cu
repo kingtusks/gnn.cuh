@@ -283,6 +283,7 @@ namespace gnn
             l.w_.rand(-lim, lim);
             l.b_.fill(0.0f);
         }
+        initialized_ = true;
     }
 
     void NN::nn_fill(float n)
@@ -527,7 +528,7 @@ namespace gnn
     void NN::nn_train(const Tensor& ti, const Tensor& to, size_t epochs, float rate, Optimizer opt,
               const Tensor* vi, const Tensor* vo, size_t e_print)
     {
-        nn_rand_he();
+        if (!initialized_) nn_rand_he();
 
         NN g {*this};
         NN v {*this}, m1 {*this}, m2 {*this};
@@ -756,7 +757,9 @@ namespace gnn
             if (l.has_params()) { get_tensor(f, l.w_); get_tensor(f, l.b_); }
             if (l.type_ == LayerType::BatchNorm) { get_tensor(f, l.rm_); get_tensor(f, l.rv_); }
         }
+
         file.close();
+        nn.initialized_ = true;
         return nn;
     }
 } //namespace gnn

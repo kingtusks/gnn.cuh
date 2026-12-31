@@ -73,6 +73,7 @@ namespace gnn
         float wd_ {0.0f};
         bool training_ {false};
         bool grad_check_ {false};
+        bool initialized_ {false};
         unsigned int cutout_ {};
         float smooth_ {0.0f};
         float slope_ {1e-2f};
