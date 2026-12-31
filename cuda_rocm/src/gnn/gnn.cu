@@ -599,6 +599,32 @@ namespace gnn
         }
     }
 
+    Tensor NN::nn_predict(const Tensor& ti)
+    {
+        GNN_CHECK(ti.dims_ == 2 && ti.shape_[1] > 0);
+        const unsigned int total {ti.shape_[1]};
+        Tensor out({output().shape_[0], total});
+
+        for (unsigned int i {}; i < total; i += batch_)
+        {
+            const unsigned int n {total - i < batch_ ? total - i : batch_};
+            if (n == batch_)
+            {
+                nn_load_batch(ti.slice(1, i, batch_));
+            }
+            else
+            {
+                Tensor tail({ti.shape_[0], batch_});
+                tail.fill(0.0f);
+                tail.slice(1, 0, n).copy_from(ti.slice(1, i, n));
+                nn_load_batch(tail);
+            }
+            nn_forward();
+            out.slice(1, i, n).copy_from(output().slice(1, 0, n));
+        }
+        return out;
+    }
+
     void NN::nn_print(const char* name)
     {
         printf("%s\n", name);

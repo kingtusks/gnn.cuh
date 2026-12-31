@@ -97,6 +97,7 @@ namespace gnn
         void nn_train(const Tensor& ti, const Tensor& to, size_t epochs, float rate, Optimizer opt,
                 const Tensor* vi = nullptr, const Tensor* vo = nullptr, size_t e_print = 10);
         float nn_test(const Tensor& ti, const Tensor& to);
+        Tensor nn_predict(const Tensor& ti);
         void nn_infer(const Tensor& ti);
         void nn_print(const char* name);
         void nn_save(const char* path) const;

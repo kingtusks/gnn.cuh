@@ -99,6 +99,7 @@ namespace gnn
                 const Tensor* vi = nullptr, const Tensor* vo = nullptr, size_t e_print = {10});
         float nn_test(const Tensor& ti, const Tensor& to);
         void nn_infer(const Tensor& ti);
+        Tensor nn_predict(const Tensor& ti);
         void nn_print(const char* name);
         void nn_save(const char* path) const;
         static NN nn_load(const char* path, unsigned int batch = {0});
