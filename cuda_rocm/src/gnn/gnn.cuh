@@ -112,7 +112,8 @@ namespace gnn
         void nn_infer(const Tensor& ti);
         Tensor nn_predict(const Tensor& ti);
         void nn_print(const char* name);
-        void nn_save(const char* path) const;
+        void nn_init_state();
+        void nn_save(const char* path, bool with_state = {false}) const;
         static NN nn_load(const char* path, unsigned int batch = {0});
     }; //struct nn
 } //namespace gnn
