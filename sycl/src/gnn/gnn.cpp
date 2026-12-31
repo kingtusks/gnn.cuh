@@ -294,6 +294,8 @@ namespace gnn
             l.b_.fill(0.0f);
         }
         initialized_ = true;
+        state_.clear();
+        t_ = 0;
     }
 
     void NN::nn_fill(float n)
@@ -532,22 +534,26 @@ namespace gnn
     {
         if (!initialized_) nn_rand_he();
 
+        std::vector<NN> s {std::move(state_)};
+        state_.clear();
         NN g {*this};
 
-        auto slim = [](NN& n) {
-            n.a_.clear();
-            n.stage_ = Tensor();
-            n.fl_ = Tensor();
-        };
-
-        NN v {*this}; slim(v);
-        NN m1 {*this}; slim(m1);
-        NN m2 {*this}; slim(m2);
-
-        v.nn_fill(0.0f);
-        m1.nn_fill(0.0f);
-        m2.nn_fill(0.0f);
-        size_t t {};
+        if (s.empty())
+        {
+            auto slim = [](NN& n) { n.a_.clear(); n.stage_ = Tensor(); n.fl_ = Tensor(); };
+            s.reserve(3);
+            for (int i {}; i < 3; ++i)
+            {
+                NN z {*this};
+                slim(z);
+                z.nn_fill(0.0f);
+                s.push_back(std::move(z));
+            }
+            t_ = 0;
+        }
+        NN& v {s[0]};
+        NN& m1 {s[1]};
+        NN& m2 {s[2]};
 
         for (size_t e {1}; e <= epochs; ++e)
         {
@@ -562,7 +568,7 @@ namespace gnn
                     case Optimizer::SGDMomentum:
                         nn_momentum(g, v, r); break;
                     case Optimizer::Adam:
-                        nn_adam(g, m1, m2, ++t, r); break;
+                        nn_adam(g, m1, m2, ++t_, r); break;
                 }
             }
             if (verbose_ && e % e_print == 0)
@@ -571,6 +577,7 @@ namespace gnn
                 if (vi) nn_test(*vi, *vo);
             }
         }
+        state_ = std::move(s);
     }
 
     float NN::nn_test(const Tensor& ti, const Tensor& to)

@@ -81,10 +81,12 @@ namespace gnn
         bool grad_check_ {false};
         bool initialized_ {false};
         bool verbose_ {true};
-        Loss loss_ {Loss::CrossEntropy};
         unsigned int cutout_ {};
         float smooth_ {0.0f};
         float slope_ {1e-2f};
+        Loss loss_ {Loss::CrossEntropy};
+        std::vector<NN> state_;
+        size_t t_ {};
 
         NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch);
 
