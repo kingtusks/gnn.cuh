@@ -93,6 +93,15 @@ namespace
         report(name, err <= tol, buf);
     }
 
+    std::vector<gnn::Layer> proj_net()
+    {
+        std::vector<gnn::Layer> v {gnn::pad_layer(1), gnn::conv_layer(4, 3, 3)};
+        down_block(v, 8);
+        v.push_back(gnn::flatten_layer());
+        v.push_back(gnn::dense_layer(3));
+        return v;
+    }
+
     std::vector<gnn::Layer> res_net(bool pool)
     {
         std::vector<gnn::Layer> v;
@@ -119,6 +128,7 @@ namespace
 
     void check_gradients()
     {
+        expect_grad("grad: projection", grad_check(proj_net(), 1e-2f, 1, 1.0f), 1e-3f);
         expect_grad("grad: residual, smooth", grad_check(res_net(false), 1e-2f, 1, 1.0f), 1e-3f);
         expect_grad("grad: residual, max pool 1", grad_check(res_net(true), 1e-4f, 1), 2e-2f);
         expect_grad("grad: residual, max pool 2", grad_check(res_net(true), 1e-4f, 2), 2e-2f);

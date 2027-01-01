@@ -165,6 +165,16 @@ namespace gnn
         return l;
     }
 
+    Layer projection_layer(unsigned int back, unsigned int stride, bool activate)
+    {
+        Layer l;
+        l.type_ = LayerType::Project;
+        l.back_ = back;
+        l.stride_ = stride;
+        l.activate_ = activate;
+        return l;
+    }
+
     NN::NN(const std::vector<unsigned int>& in_shape, std::vector<Layer> layers, unsigned int batch) :
         count_(layers.size()), batch_(batch), in_shape_(in_shape), layers_(std::move(layers))
     {
@@ -224,6 +234,18 @@ namespace gnn
                     GNN_CHECK(s.dims_ == cur.size());
                     for (size_t d {}; d < cur.size(); ++d)
                         GNN_CHECK(s.shape_[d] == cur[d]);
+                    break;
+                }
+                case LayerType::Project:
+                {
+                    GNN_CHECK(cur.size() == 4 && l.back_ >= 1 && l.back_ <= li && l.stride_ >= 1);
+                    l.from_ = li - l.back_;
+                    const Tensor& s {a_[l.from_]};
+                    GNN_CHECK(s.dims_ == 4);
+                    GNN_CHECK((s.shape_[0] - 1) / l.stride_ + 1 == cur[0]);
+                    GNN_CHECK((s.shape_[1] - 1) / l.stride_ + 1 == cur[1]);
+                    l.w_ = Tensor({1, 1, s.shape_[2], cur[2]});
+                    l.b_ = Tensor({cur[2], 1});
                     break;
                 }
             }
@@ -330,6 +352,10 @@ namespace gnn
                 case LayerType::Add:
                     out.copy_from(in);
                     out.sum(a_[l.from_]);
+                    break;
+                case LayerType::Project:
+                    out.conv(a_[l.from_], l.w_, l.b_, l.stride_);
+                    out.sum(in);
                     break;
             }
 
@@ -487,12 +513,28 @@ namespace gnn
                 case LayerType::Add:
                     if (i > 1) g.a_[i - 1].copy_from(g_ai);
                     break;
+                case LayerType::Project:
+                    gl.w_.conv_grad_w(a_[l.from_], g_ai, l.stride_);
+                    gl.b_.conv_grad_b(g_ai);
+                    if (i > 1) g.a_[i - 1].copy_from(g_ai);
+                    break;
             }
 
             if (i > 1)
+            {
                 for (size_t k {i}; k < count_; ++k)
-                    if (layers_[k].type_ == LayerType::Add && layers_[k].from_ == i - 1)
-                        g.a_[i - 1] += g.a_[k + 1];
+                {
+                    const Layer& s {layers_[k]};
+                    if (s.from_ != i - 1) continue;
+                    if (s.type_ == LayerType::Add) g.a_[i - 1] += g.a_[k + 1];
+                    else if (s.type_ == LayerType::Project)
+                    {
+                        Tensor skip(g.a_[i - 1].shape_, g.a_[i - 1].dims_);
+                        skip.conv_grad_in(g.a_[k + 1], s.w_, s.stride_);
+                        g.a_[i - 1] += skip;
+                    }
+                }
+            }
         }
     }
 
@@ -779,7 +821,7 @@ namespace gnn
         for (Layer& l : layers)
         {
             std::uint64_t type {get_u64(f)};
-            if (type > (std::uint64_t) LayerType::Add) io_fail("unknown layer type");
+            if (type > (std::uint64_t) LayerType::Project) io_fail("unknown layer type");
             l.type_ = (LayerType) type;
             l.out_ = (unsigned int) get_u64(f);
             l.kx_ = (unsigned int) get_u64(f); l.ky_ = (unsigned int) get_u64(f); l.stride_ = (unsigned int) get_u64(f);

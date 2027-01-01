@@ -25,7 +25,8 @@ namespace gnn
         Pad,
         BatchNorm,
         Dropout,
-        Add
+        Add,
+        Projection
     };
 
     enum class Loss
@@ -51,7 +52,10 @@ namespace gnn
         Tensor bm_, bv_;
 
         bool has_params() const
-        { return type_ == LayerType::Dense || type_ == LayerType::Conv || type_ == LayerType::BatchNorm; }
+        {
+            return type_ == LayerType::Dense || type_ == LayerType::Conv ||
+                type_ == LayerType::BatchNorm || type_ == LayerType::Projection;
+        }
     };
 
     Layer dense_layer(unsigned int out, bool activate = true);
@@ -63,6 +67,7 @@ namespace gnn
     Layer batchnorm_layer(bool activate = true);
     Layer dropout_layer(float p);
     Layer residual_layer(unsigned int back, bool activate = true);
+    Layer projection_layer(unsigned int back, unsigned int stride, bool activate = true);
 
     struct NN
     {
