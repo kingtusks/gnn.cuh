@@ -1,6 +1,6 @@
 # gnn
 
-A neural network library written from scratch in CUDA C++ (with a matching SYCL port). It has a strided GPU tensor type, dense and convolutional layers, batch normalization, dropout, residual connections, cross-entropy and mean squared error losses, three optimizers, data augmentation, and resumable model save/load. It trains MNIST, CIFAR-10 and CIFAR-100 classifiers end to end.
+A neural network library written from scratch in CUDA C++ (with a matching SYCL port). It has a strided GPU tensor type, dense and convolutional layers, batch normalization, dropout, residual connections with projection shortcuts, cross-entropy and mean squared error losses, three optimizers, data augmentation, and resumable model save/load. It trains MNIST, CIFAR-10 and CIFAR-100 classifiers end to end.
 
 The only dependencies are the CUDA toolkit with cuBLAS (CUDA build) or Intel oneAPI with oneMKL (SYCL build). There is no autograd: every layer has a hand-written forward and backward pass, checked against finite differences.
 
@@ -42,6 +42,7 @@ The only dependencies are the CUDA toolkit with cuBLAS (CUDA build) or Intel one
 | Batch norm | `batchnorm_layer()` | running statistics for eval mode, saved with the model |
 | Dropout | `dropout_layer(p)` | inverted dropout, no mask is stored |
 | Residual add | `residual_layer(back)` | adds the activation `back` layers earlier, then optionally activates |
+| Projection shortcut | `projection_layer(back, stride)` | like residual add, but passes the skip through a strided $1\times1$ convolution |
 
 With the default cross-entropy loss, the final layer is followed by softmax. With `Loss::MSE`, its raw values are the output. Hidden layers use leaky ReLU when their `activate` flag is set.
 
@@ -233,6 +234,21 @@ void res_block(std::vector<gnn::Layer>& v, unsigned int ch)
 
 The 6 counts the layers inside the block. If you add or remove a layer there, change it.
 
+To change the channel count or resolution inside a residual block, end it with a projection shortcut:
+
+```cpp
+void down_block(std::vector<gnn::Layer>& v, unsigned int ch)
+{
+    v.push_back(gnn::pad_layer(1));
+    v.push_back(gnn::conv_layer(ch, 3, 3, 2, false));   // stride 2 halves width and height
+    v.push_back(gnn::batchnorm_layer());
+    v.push_back(gnn::pad_layer(1));
+    v.push_back(gnn::conv_layer(ch, 3, 3, 1, false));
+    v.push_back(gnn::batchnorm_layer(false));
+    v.push_back(gnn::projection_layer(6, 2));           // same stride on the skip path
+}
+```
+
 Training with augmentation and regularization:
 
 ```cpp
@@ -384,6 +400,8 @@ $y = f(x) + x$, and the gradient takes both paths:
 
 $$\frac{\partial L}{\partial x} = \frac{\partial L}{\partial y}\,\frac{\partial f}{\partial x} + \frac{\partial L}{\partial y}$$
 
+When the shapes differ, a projection shortcut computes $y = f(x) + W_s * x + b_s$, where $W_s$ is a $1\times1$ convolution with stride $s$. The skip term of the gradient then goes through that convolution's input gradient. No batch normalization is applied on the skip path.
+
 The network walks its layers in reverse, and the skip gradient is added into the earlier layer's gradient only after that layer's own backward pass has written it.
 
 ### Optimizers
@@ -411,7 +429,7 @@ cd cuda_rocm     # or sycl
 
 This builds and runs `gnn_checks` through `ctest`. The checks use random inputs, so they need no datasets:
 
-- **Gradient checks** for residual, batch norm and plain convolutional networks, comparing `backprop` with `finite_diff`, including one with the MSE loss. Each parameter tensor's mean error is divided by the mean gradient size across the whole network, because some gradients are exactly zero (a convolution bias followed by batch norm, for example).
+- **Gradient checks** for residual, batch norm and plain convolutional networks, comparing `backprop` with `finite_diff`, including one with the MSE loss and one with a projection shortcut. Each parameter tensor's mean error is divided by the mean gradient size across the whole network, because some gradients are exactly zero (a convolution bias followed by batch norm, for example).
 - **Save/load round trip:** a loaded model must give the same cost.
 - **Error handling:** a missing model file and a shape mismatch must throw.
 
@@ -431,7 +449,7 @@ Leaky ReLU and max pooling have kinks, where finite differences stop matching th
 - Training holds a full copy of the network for gradients, plus three parameter-sized copies for optimizer state that stay allocated afterwards, whichever optimizer is used.
 - Convolution requires contiguous tensors and "valid" padding. For "same" convolutions, add a `pad_layer` before it.
 - Some backward kernels use float `atomicAdd`, so gradients differ in the last bits between runs.
-- The residual `Add` layer needs matching shapes, so a stage change (more channels, lower resolution) cannot sit inside a residual block yet. A projection shortcut would fix that.
+- The residual `Add` layer needs matching shapes. Use `projection_layer` when the channel count or resolution changes.
 
 ## References
 
